@@ -53,7 +53,7 @@ def almost_full_group(schema_engine: Engine, request: pytest.FixtureRequest) -> 
         """),
             {
                 "category_id": category_id,
-                "expense_count": getattr(request, "param", 49_999),
+                "expense_count": getattr(request, "param", 9_999),
             },
         )
         session.execute(
@@ -106,12 +106,12 @@ def test_full_group_returns_conflict_and_deletion_frees_a_slot(
     assert rejected.json() == {
         "error": {
             "code": "GROUP_TRANSACTION_LIMIT_REACHED",
-            "message": "This group has reached the limit of 50,000 transactions.",
+            "message": "This group has reached the limit of 10,000 transactions.",
         }
     }
     with Session(schema_engine) as session:
-        assert session.scalar(select(func.count()).select_from(expenses)) == 50_000
-        assert session.scalar(select(func.count()).select_from(allocations)) == 50_000
+        assert session.scalar(select(func.count()).select_from(expenses)) == 10_000
+        assert session.scalar(select(func.count()).select_from(allocations)) == 10_000
         session.execute(
             expenses.update()
             .where(
@@ -125,7 +125,7 @@ def test_full_group_returns_conflict_and_deletion_frees_a_slot(
             SqlAlchemyGroupRepository(session).count_transactions_for_update(
                 "household"
             )
-            == 50_000
+            == 10_000
         )
         session.rollback()
         record_expense(session, almost_full_group, "other")
@@ -140,7 +140,7 @@ def test_full_group_returns_conflict_and_deletion_frees_a_slot(
                 .select_from(expenses)
                 .where(expenses.c.group_id == "household")
             )
-            == 50_000
+            == 10_000
         )
 
 

@@ -13,7 +13,7 @@ from app.domain.identity import Member
 from app.domain.money import Money
 from app.domain.transaction import Expense
 
-GROUP_TRANSACTION_LIMIT = 50_000
+GROUP_TRANSACTION_LIMIT = 10_000
 
 
 class SessionLike(Protocol):
