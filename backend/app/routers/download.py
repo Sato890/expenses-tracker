@@ -1,6 +1,3 @@
-"""A complete, internally consistent group copy for offline clients."""
-
-import base64
 import gzip
 import json
 from typing import Annotated
@@ -25,7 +22,6 @@ from app.database import get_session
 from app.domain.group import Group
 
 router = APIRouter()
-DOWNLOAD_FORMAT_VERSION = 1
 
 
 @router.get("/groups/{group_id}/download", response_model=GroupDownloadResponse)
@@ -44,8 +40,7 @@ def download_group(
         if revision is None:
             return build_error_response(404, "GROUP_NOT_FOUND", "Group not found.")
 
-        token = _sync_token(group_id, revision)
-        etag = f'"{token}"'
+        etag = f'"{group_id}:{revision}"'
         if _matches_etag(request.headers.get("if-none-match"), etag):
             return Response(status_code=304, headers={"ETag": etag})
 
@@ -56,7 +51,7 @@ def download_group(
         )
         group = session.get(Group, group_id)
         assert group is not None
-        body = _download_body(group, count, token)
+        body = _download_body(group, count)
         content = json.dumps(
             body.model_dump(mode="json"), separators=(",", ":")
         ).encode()
@@ -68,11 +63,6 @@ def download_group(
     return Response(content=content, media_type="application/json", headers=headers)
 
 
-def _sync_token(group_id: str, revision: int) -> str:
-    value = f"v{DOWNLOAD_FORMAT_VERSION}:{group_id}:{revision}".encode()
-    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
-
-
 def _matches_etag(header: str | None, etag: str) -> bool:
     if header is None:
         return False
@@ -82,7 +72,7 @@ def _matches_etag(header: str | None, etag: str) -> bool:
     )
 
 
-def _download_body(group: Group, count: int, token: str) -> GroupDownloadResponse:
+def _download_body(group: Group, count: int) -> GroupDownloadResponse:
     transactions = [
         build_expense_response(group.id, expense) for expense in group.transactions
     ]
@@ -112,5 +102,4 @@ def _download_body(group: Group, count: int, token: str) -> GroupDownloadRespons
             ],
         ),
         transaction_count=count,
-        sync_token=token,
     )

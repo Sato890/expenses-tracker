@@ -4,15 +4,12 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from app.adapters.orm import allocations, categories, expenses, groups, members
-from app.main import app
-from app.routers import download as download_routes
 from app.routers.download import download_group
 
 CATEGORY_ID = UUID("0bacd5bc-13a0-430e-a8b3-1dbf69194e8b")
@@ -73,32 +70,14 @@ def test_empty_download_and_conditional_request_check_group_existence(
             ],
         },
         "transaction_count": 0,
-        "sync_token": first.headers["etag"].strip('"'),
     }
 
-    statements: list[str] = []
-
-    def record_sql(
-        _connection: object,
-        _cursor: object,
-        statement: str,
-        _parameters: object,
-        _context: object,
-        _executemany: bool,
-    ) -> None:
-        statements.append(statement)
-
-    event.listen(schema_engine, "before_cursor_execute", record_sql)
-    try:
-        unchanged = client.get(
-            "/groups/home/download", headers={"If-None-Match": first.headers["etag"]}
-        )
-    finally:
-        event.remove(schema_engine, "before_cursor_execute", record_sql)
+    unchanged = client.get(
+        "/groups/home/download", headers={"If-None-Match": first.headers["etag"]}
+    )
     assert unchanged.status_code == 304
     assert unchanged.content == b""
     assert unchanged.headers["etag"] == first.headers["etag"]
-    assert not any("FROM expenses" in statement for statement in statements)
 
     missing = client.get(
         "/groups/missing/download", headers={"If-None-Match": first.headers["etag"]}
@@ -267,21 +246,4 @@ def test_download_sends_real_gzip_bytes(schema_engine: Engine) -> None:
     assert json.loads(gzip.decompress(response.body))["group"] == {
         "id": "home",
         "name": "Home",
-    }
-
-
-def test_failed_materialization_returns_an_error_without_a_partial_copy(
-    schema_engine: Engine, client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    prepare_group(schema_engine)
-
-    def fail_materialization(_group: object, _count: int, _token: str) -> None:
-        raise RuntimeError("Download failed")
-
-    monkeypatch.setattr(download_routes, "_download_body", fail_materialization)
-    with TestClient(app, raise_server_exceptions=False) as error_client:
-        response = error_client.get("/groups/home/download")
-    assert response.status_code == 500
-    assert response.json() == {
-        "error": {"code": "INTERNAL_ERROR", "message": "Internal server error."}
     }

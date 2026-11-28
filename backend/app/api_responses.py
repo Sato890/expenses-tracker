@@ -65,4 +65,3 @@ class GroupDownloadResponse(BaseModel):
     transactions: list[ExpenseResponse]
     settlement_amounts: SettlementAmountsResponse
     transaction_count: int
-    sync_token: str
