@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.adapters.orm import expenses, groups
 from app.api_errors import build_error_response
@@ -20,6 +20,7 @@ from app.api_responses import (
 )
 from app.database import get_session
 from app.domain.group import Group
+from app.domain.transaction import Expense
 
 router = APIRouter()
 
@@ -49,7 +50,13 @@ def download_group(
             .select_from(expenses)
             .where(expenses.c.group_id == group_id)
         )
-        group = session.get(Group, group_id)
+        group = session.get(
+            Group,
+            group_id,
+            options=[
+                selectinload(Group._transactions).joinedload(Expense._allocations)
+            ],
+        )
         assert group is not None
         body = _download_body(group, count)
         content = json.dumps(

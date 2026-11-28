@@ -117,7 +117,7 @@ def test_changed_download_contains_every_expense_and_precise_shares(
                     "date": date(2026, 11, 14),
                     "category_id": CATEGORY_ID,
                 }
-                for index in range(101)
+                for index in range(1_001)
             ],
         )
         session.execute(
@@ -130,7 +130,7 @@ def test_changed_download_contains_every_expense_and_precise_shares(
                     "amount": Decimal("1"),
                     "currency": "EUR",
                 }
-                for index in range(101)
+                for index in range(1_001)
             ],
         )
         session.execute(
@@ -159,8 +159,8 @@ def test_changed_download_contains_every_expense_and_precise_shares(
     assert response.status_code == 200
     assert response.headers["etag"] != old_tag
     body = response.json()
-    assert body["transaction_count"] == 102
-    assert len(body["transactions"]) == 102
+    assert body["transaction_count"] == 1_002
+    assert len(body["transactions"]) == 1_002
     assert body["transactions"][0] == created.json()
     assert body["transactions"][0]["allocations"] == [
         {"receiver_id": "alex", "amount": "3.333333333333333333"},
@@ -168,6 +168,9 @@ def test_changed_download_contains_every_expense_and_precise_shares(
         {"receiver_id": "cam", "amount": "3.333333333333333333"},
     ]
     assert body["categories"] == [{"id": str(CATEGORY_ID), "name": "Groceries"}]
+    assert body["transactions"][-1]["allocations"] == [
+        {"receiver_id": "alex", "amount": "1"}
+    ]
     assert "trip-only" not in {item["id"] for item in body["transactions"]}
     assert body["settlement_amounts"]["items"] == [
         {"member_id": "alex", "amount": "6.666666666666666667"},
