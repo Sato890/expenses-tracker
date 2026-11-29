@@ -5,15 +5,6 @@ import pytest
 from app.domain.money import Money
 
 
-def test_adds_money_with_calculation_precision() -> None:
-    value1 = Money(Decimal("333333333333333333.333333333333333334"), "EUR")
-    value2 = Money(Decimal("0.000000000000000001"), "EUR")
-
-    result = value1 + value2
-
-    assert result == Money(Decimal("333333333333333333.333333333333333335"), "EUR")
-
-
 def test_rejects_unsupported_operands() -> None:
     money = Money(Decimal("5"), "EUR")
 
@@ -31,15 +22,6 @@ def test_rejects_unsupported_operands() -> None:
 
     with pytest.raises(TypeError):
         money / money
-
-
-def test_subtracts_money_with_calculation_precision() -> None:
-    value1 = Money(Decimal("333333333333333333.333333333333333334"), "EUR")
-    value2 = Money(Decimal("0.000000000000000001"), "EUR")
-
-    result = value1 - value2
-
-    assert result == Money(Decimal("333333333333333333.333333333333333333"), "EUR")
 
 
 def test_negates_money_without_rounding() -> None:

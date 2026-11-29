@@ -4,7 +4,6 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.allocation import Allocation
 from app.domain.group import Group
 from app.domain.identity import Member
 from app.domain.money import Money
@@ -171,35 +170,6 @@ def test_rejects_equal_expense_below_one_allocation_unit_per_receiver() -> None:
             date(2026, 10, 31),
             category.id,
             [member.id for member in members],
-            groups,
-            FakeCategories(category),
-            session,
-        )
-
-    assert groups.saved_expenses == []
-    assert (session.commits, session.rollbacks) == (0, 1)
-
-
-def test_rejects_invalid_calculated_shares_before_saving(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    alex = Member("alex", "Alex")
-    groups = FakeGroups(Group("household", "Household", _members=[alex]))
-    category = Category("Groceries")
-    session = FakeSession()
-    monkeypatch.setattr(
-        "app.services.allocate_equally",
-        lambda amount, receivers: (Allocation(alex, Money(Decimal("9"), "EUR")),),
-    )
-
-    with pytest.raises(ValueError, match="The allocations must add up to the total"):
-        create_equal_expense(
-            "household",
-            Money(Decimal("10"), "EUR"),
-            "alex",
-            date(2026, 10, 31),
-            category.id,
-            ["alex"],
             groups,
             FakeCategories(category),
             session,

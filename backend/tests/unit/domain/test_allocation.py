@@ -44,18 +44,18 @@ def test_assigns_residual_to_first_receiver() -> None:
 
 
 def test_assigns_calculation_residual_in_receiver_order() -> None:
-    amount = Money(Decimal("10"), "EUR")
+    amount = Money(Decimal("2"), "EUR")
     member_a = Member("A", "A")
     member_b = Member("B", "B")
     member_c = Member("C", "C")
-    receivers = [member_a, member_b, member_c]
+    receivers = [member_c, member_a, member_b]
 
     allocations = allocate_equally(amount, receivers)
 
     assert allocations == (
-        Allocation(member_a, Money(Decimal("3.333333333333333334"), "EUR")),
-        Allocation(member_b, Money(Decimal("3.333333333333333333"), "EUR")),
-        Allocation(member_c, Money(Decimal("3.333333333333333333"), "EUR")),
+        Allocation(member_c, Money(Decimal("0.666666666666666667"), "EUR")),
+        Allocation(member_a, Money(Decimal("0.666666666666666667"), "EUR")),
+        Allocation(member_b, Money(Decimal("0.666666666666666666"), "EUR")),
     )
 
 
