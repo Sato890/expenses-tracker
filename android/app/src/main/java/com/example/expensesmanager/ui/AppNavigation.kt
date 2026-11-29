@@ -79,7 +79,11 @@ fun AppNavigation(healthModel: HealthViewModel) {
                 entry<History> { key ->
                     val model: HomeViewModel = viewModel(factory = HomeFactory(key.groupId, groups))
                     val state by model.state.collectAsStateWithLifecycle()
-                    HistoryScreen(state = state, onBack = { backStack.removeLastOrNull() })
+                    HistoryScreen(
+                        state = state,
+                        onBack = { backStack.removeLastOrNull() },
+                        onRetry = model::refreshGroup,
+                    )
                 }
             },
         )

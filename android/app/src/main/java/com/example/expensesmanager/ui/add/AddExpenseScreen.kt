@@ -43,12 +43,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.expensesmanager.R
+import com.example.expensesmanager.ui.CategoryIcon
 import com.example.expensesmanager.ui.ScreenHeader
+import com.example.expensesmanager.ui.categoryIconRes
+import com.example.expensesmanager.ui.displayDate
 import com.example.expensesmanager.ui.theme.AppMuted
 import com.example.expensesmanager.ui.theme.AppPrimary
 import com.example.expensesmanager.ui.theme.AppSurface
 import com.example.expensesmanager.ui.theme.AppText
-import java.text.DateFormatSymbols
 import java.util.Locale
 
 @Composable
@@ -141,7 +143,7 @@ private fun ChoiceField(
             label = label,
             value = value.ifEmpty { placeholder },
             isPlaceholder = value.isEmpty(),
-            iconRes = if (showCategoryIcons) categoryIcon(value) else null,
+            iconRes = if (showCategoryIcons) categoryIconRes(value) else null,
             onClick = { expanded = true },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -184,12 +186,6 @@ private fun DateField(value: String, onSelect: (String) -> Unit) {
     )
 }
 
-internal fun displayDate(isoDate: String): String {
-    val parts = isoDate.split('-').map(String::toInt)
-    val month = DateFormatSymbols(Locale.ENGLISH).shortMonths[parts[1] - 1]
-    return "${parts[2]} $month ${parts[0]}"
-}
-
 @Composable
 private fun FormPickerRow(
     label: String,
@@ -223,15 +219,4 @@ private fun FormPickerRow(
             Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = AppMuted)
         }
     }
-}
-
-@Composable
-private fun CategoryIcon(category: String) {
-    categoryIcon(category)?.let { Icon(painterResource(it), contentDescription = null, tint = AppPrimary) }
-}
-
-private fun categoryIcon(category: String): Int? = when (category) {
-    "Groceries" -> R.drawable.ic_category_groceries
-    "Coffee" -> R.drawable.ic_category_coffee
-    else -> null
 }

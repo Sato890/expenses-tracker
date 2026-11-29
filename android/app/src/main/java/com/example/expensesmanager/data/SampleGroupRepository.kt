@@ -16,11 +16,19 @@ class SampleGroupRepository : GroupRepository {
             memberNames = listOf("Satoshi", "Ilaria"),
             expenses = listOf(
                 ExpenseSummary(
+                    id = "sample-expense-3",
+                    amount = "8.00",
+                    currency = "EUR",
+                    payerName = "Satoshi",
+                    date = "2026-11-29",
+                    categoryName = "Coffee",
+                ),
+                ExpenseSummary(
                     id = "sample-expense-1",
                     amount = "10.00",
                     currency = "EUR",
                     payerName = "Satoshi",
-                    date = "2026-11-29",
+                    date = "2026-11-28",
                     categoryName = "Groceries",
                 ),
                 ExpenseSummary(
@@ -33,8 +41,8 @@ class SampleGroupRepository : GroupRepository {
                 ),
             ),
             settlementAmounts = listOf(
-                MemberAmount(memberId = "sample-member-1", memberName = "Satoshi", amount = "2.00"),
-                MemberAmount(memberId = "sample-member-2", memberName = "Ilaria", amount = "-2.00"),
+                MemberAmount(memberId = "sample-member-1", memberName = "Satoshi", amount = "6.00"),
+                MemberAmount(memberId = "sample-member-2", memberName = "Ilaria", amount = "-6.00"),
             ),
         )
     }

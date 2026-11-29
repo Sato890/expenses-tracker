@@ -35,6 +35,7 @@ import com.example.expensesmanager.HealthState
 import com.example.expensesmanager.R
 import com.example.expensesmanager.data.ExpenseSummary
 import com.example.expensesmanager.data.GroupOverview
+import com.example.expensesmanager.ui.CategoryIcon
 import com.example.expensesmanager.ui.theme.AppBackground
 import com.example.expensesmanager.ui.theme.AppCard
 import com.example.expensesmanager.ui.theme.AppMuted
@@ -63,7 +64,7 @@ fun HomeScreen(
             item { HomeHeader() }
             state.data?.let { data ->
                 item { GroupCard(data) }
-                item { RecentActivityCard(data.expenses, onSeeAll) }
+                item { RecentActivityCard(data.expenses.take(2), onSeeAll) }
             }
             if (state.isLoading) item { CircularProgressIndicator() }
             if (state.loadFailed) item { LoadIssue(onRetry) }
@@ -168,7 +169,7 @@ internal fun ActivityRow(expense: ExpenseSummary) {
         Box(
             modifier = Modifier.size(36.dp).background(Color(0xFF2B4260), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
-        ) { Text("▤", color = AppText, fontSize = 20.sp) }
+        ) { CategoryIcon(expense.categoryName, modifier = Modifier.size(22.dp)) }
         Column(modifier = Modifier.weight(1f)) {
             Text(expense.categoryName, color = AppText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(stringResource(R.string.paid_by, expense.payerName), color = AppMuted, fontSize = 14.sp)
