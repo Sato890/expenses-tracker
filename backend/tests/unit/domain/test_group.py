@@ -526,6 +526,8 @@ def test_edits_settlement_by_id() -> None:
         member_a: Money(Decimal("3"), "EUR"),
         member_b: Money(Decimal("-3"), "EUR"),
     }
+    assert member_a.get_settlement_balance() == Money(Decimal("3"), "EUR")
+    assert member_b.get_settlement_balance() == Money(Decimal("-3"), "EUR")
 
 
 @pytest.mark.parametrize("invalid_field", ["amount", "payer", "receiver"])
@@ -548,6 +550,8 @@ def test_rejects_invalid_settlement_edit_without_changing_transactions(
         group.edit_settlement(replacement)
 
     assert group.transactions == (original,)
+    assert payer.get_settlement_balance() == Money(Decimal("5"), "EUR")
+    assert receiver.get_settlement_balance() == Money(Decimal("-5"), "EUR")
 
 
 @pytest.mark.parametrize("operation", ["edit", "remove"])
