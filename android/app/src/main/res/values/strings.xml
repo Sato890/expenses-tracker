@@ -19,4 +19,13 @@
     <string name="back">Back</string>
     <string name="amount">Amount</string>
     <string name="history">History</string>
+    <string name="category">Category</string>
+    <string name="select_category">Select category</string>
+    <string name="select_participant">Select participant</string>
+    <string name="paid_by_label">Paid by</string>
+    <string name="date">Date</string>
+    <string name="split">Split</string>
+    <string name="equal_split_description">Equally between selected people</string>
+    <string name="split_with">Split between</string>
+    <string name="save_expense">Save expense</string>
 </resources>

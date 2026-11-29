@@ -40,6 +40,7 @@ private data class History(val groupId: String) : NavKey
 fun AppNavigation(healthModel: HealthViewModel) {
     val backStack = rememberNavBackStack(Home(SampleGroupRepository.SAMPLE_GROUP_ID))
     val groups = androidx.compose.runtime.remember { SampleGroupRepository() }
+    val sample = androidx.compose.runtime.remember { SampleGroupRepository.sampleOverview() }
 
     Surface(modifier = Modifier.fillMaxSize(), color = AppBackground) {
         NavDisplay(
@@ -65,10 +66,13 @@ fun AppNavigation(healthModel: HealthViewModel) {
                 }
                 entry<Add> {
                     val model: AddExpenseViewModel = viewModel()
-                    val amount by model.amount.collectAsStateWithLifecycle()
+                    model.initialize(sample.memberNames)
+                    val state by model.state.collectAsStateWithLifecycle()
                     AddExpenseScreen(
-                        amount = amount,
-                        onAmountChange = model::setAmount,
+                        state = state,
+                        members = sample.memberNames,
+                        categories = sample.expenses.map { it.categoryName }.distinct(),
+                        onAction = model::onAction,
                         onBack = { backStack.removeLastOrNull() },
                     )
                 }
