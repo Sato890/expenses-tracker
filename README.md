@@ -80,6 +80,13 @@ To run on your phone:
 phone to port 8000 on your computer. This lets the app reach your local FastAPI
 backend through `http://127.0.0.1:8000`.
 
+The Android app reads the seeded development group and its complete online history.
+Select a participant on Home before adding an expense. A pending save remains
+tracked if you leave Add or restart the app. If a request times out after it was
+sent, the server may already have committed it: use **Check history** and inspect
+the list before adding it again. The app never automatically replays that POST.
+There is no offline history in this pilot flow.
+
 Run checks from `android/`:
 
 ```powershell
