@@ -12,10 +12,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +39,7 @@ import com.example.expensesmanager.ui.theme.AppBackground
 import com.example.expensesmanager.ui.theme.AppCard
 import com.example.expensesmanager.ui.theme.AppMuted
 import com.example.expensesmanager.ui.theme.AppOwe
+import com.example.expensesmanager.ui.theme.AppPrimary
 import com.example.expensesmanager.ui.theme.AppReceive
 import com.example.expensesmanager.ui.theme.AppSurface
 import com.example.expensesmanager.ui.theme.AppText
@@ -43,21 +50,32 @@ fun HomeScreen(
     healthState: HealthState,
     onRetry: () -> Unit,
     onHealthRetry: () -> Unit,
+    onAddExpense: () -> Unit,
+    onSeeAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize().background(AppBackground),
-        contentPadding = PaddingValues(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        item { HomeHeader() }
-        state.data?.let { data ->
-            item { GroupCard(data) }
-            item { RecentActivityCard(data.expenses) }
+    Box(modifier = modifier.fillMaxSize().background(AppBackground)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            item { HomeHeader() }
+            state.data?.let { data ->
+                item { GroupCard(data) }
+                item { RecentActivityCard(data.expenses, onSeeAll) }
+            }
+            if (state.isLoading) item { CircularProgressIndicator() }
+            if (state.loadFailed) item { LoadIssue(onRetry) }
+            if (healthState != HealthState.Connected) item { ServerStatus(healthState, onHealthRetry) }
         }
-        if (state.isLoading) item { CircularProgressIndicator() }
-        if (state.loadFailed) item { LoadIssue(onRetry) }
-        if (healthState != HealthState.Connected) item { ServerStatus(healthState, onHealthRetry) }
+        FloatingActionButton(
+            onClick = onAddExpense,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
+            containerColor = AppPrimary,
+            contentColor = AppBackground,
+            shape = CircleShape,
+        ) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_expense)) }
     }
 }
 
@@ -116,14 +134,18 @@ private fun GroupCard(data: GroupOverview) {
 }
 
 @Composable
-private fun RecentActivityCard(expenses: List<ExpenseSummary>) {
+private fun RecentActivityCard(expenses: List<ExpenseSummary>, onSeeAll: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            stringResource(R.string.recent_activity_title),
-            color = AppText,
-            fontWeight = FontWeight.Bold,
-            fontSize = 20.sp,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.recent_activity_title),
+                modifier = Modifier.weight(1f),
+                color = AppText,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+            )
+            TextButton(onClick = onSeeAll) { Text(stringResource(R.string.see_all)) }
+        }
         Column(
             modifier = Modifier.fillMaxWidth().background(AppSurface, RoundedCornerShape(16.dp)).padding(14.dp),
         ) {
@@ -137,7 +159,7 @@ private fun RecentActivityCard(expenses: List<ExpenseSummary>) {
 }
 
 @Composable
-private fun ActivityRow(expense: ExpenseSummary) {
+internal fun ActivityRow(expense: ExpenseSummary) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,

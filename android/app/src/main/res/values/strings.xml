@@ -14,4 +14,9 @@
     <string name="no_expenses">No expenses yet</string>
     <string name="group_request_failed">Couldn’t load the group</string>
     <string name="paid_by">Paid by %1$s</string>
+    <string name="add_expense">Add expense</string>
+    <string name="see_all">See all</string>
+    <string name="back">Back</string>
+    <string name="amount">Amount</string>
+    <string name="history">History</string>
 </resources>
