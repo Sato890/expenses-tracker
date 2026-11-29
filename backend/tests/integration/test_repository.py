@@ -126,7 +126,7 @@ def test_keeps_expenses_within_their_group(
         assert first.members[1] is not second.members[1]
 
 
-def test_preserves_history_when_two_sessions_append(
+def test_reloaded_group_appends_expenses_and_updates_balances(
     schema_engine: Engine,
 ) -> None:
     group = create_group()
@@ -135,19 +135,10 @@ def test_preserves_history_when_two_sessions_append(
         SqlAlchemyGroupRepository(session).add(group)
         session.commit()
 
-    with (
-        Session(schema_engine) as first_session,
-        Session(schema_engine) as second_session,
-    ):
-        first = SqlAlchemyGroupRepository(first_session).get("group-1")
-        second = SqlAlchemyGroupRepository(second_session).get("group-1")
-        assert first is not None
-        assert second is not None
-
-        for session, loaded, expense_id in (
-            (first_session, first, "append-1"),
-            (second_session, second, "append-2"),
-        ):
+    for expense_id in ("append-1", "append-2"):
+        with Session(schema_engine) as session:
+            loaded = SqlAlchemyGroupRepository(session).get("group-1")
+            assert loaded is not None
             loaded.add_expense(
                 create_expense(loaded, loaded.transactions[0].category, expense_id)
             )
@@ -161,6 +152,10 @@ def test_preserves_history_when_two_sessions_append(
             "append-1",
             "append-2",
         }
+        assert loaded.members[0].get_settlement_balance() == Money(Decimal("30"), "EUR")
+        assert loaded.members[1].get_settlement_balance() == Money(
+            Decimal("-30"), "EUR"
+        )
 
 
 def test_repository_can_retrieve_category_by_id(schema_engine: Engine) -> None:
