@@ -4,4 +4,14 @@
     <string name="health_connected">Connected</string>
     <string name="health_failed">Couldn’t connect</string>
     <string name="health_retry">Retry</string>
+    <string name="home_title">Home</string>
+    <string name="your_balance">Your balance</string>
+    <string name="you_are_owed">You are owed</string>
+    <string name="you_owe">You owe</string>
+    <string name="all_settled">All settled</string>
+    <string name="no_member_selected">Select a participant</string>
+    <string name="recent_activity_title">Recent activity</string>
+    <string name="no_expenses">No expenses yet</string>
+    <string name="group_request_failed">Couldn’t load the group</string>
+    <string name="paid_by">Paid by %1$s</string>
 </resources>
