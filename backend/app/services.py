@@ -13,7 +13,7 @@ from app.domain.identity import Member
 from app.domain.money import Money
 from app.domain.transaction import Expense
 
-GROUP_TRANSACTION_LIMIT = 50_000
+GROUP_TRANSACTION_LIMIT = 10_000
 
 
 class SessionLike(Protocol):
@@ -123,7 +123,7 @@ def create_equal_expense(
         )
         validate_expense_for_members(expense, group_members)
         groups.add_expense(group_id, expense)
-        groups.record_change(group_id, "expense", expense.expense_id)
+        groups.advance_group_revision(group_id)
         session.commit()
         return expense
     except Exception:

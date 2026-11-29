@@ -75,6 +75,6 @@ def create_member(
             group_id=group_id, id=member_id, name=member.display_name
         )
     )
-    SqlAlchemyGroupRepository(session).record_change(group_id, "member", member_id)
+    SqlAlchemyGroupRepository(session).advance_group_revision(group_id)
     session.commit()
     return MemberResponse(id=member_id, display_name=member.display_name)

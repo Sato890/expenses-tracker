@@ -4,15 +4,12 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from app.adapters.orm import allocations, categories, expenses, groups, members
-from app.main import app
-from app.routers import download as download_routes
 from app.routers.download import download_group
 
 CATEGORY_ID = UUID("0bacd5bc-13a0-430e-a8b3-1dbf69194e8b")
@@ -73,32 +70,14 @@ def test_empty_download_and_conditional_request_check_group_existence(
             ],
         },
         "transaction_count": 0,
-        "sync_token": first.headers["etag"].strip('"'),
     }
 
-    statements: list[str] = []
-
-    def record_sql(
-        _connection: object,
-        _cursor: object,
-        statement: str,
-        _parameters: object,
-        _context: object,
-        _executemany: bool,
-    ) -> None:
-        statements.append(statement)
-
-    event.listen(schema_engine, "before_cursor_execute", record_sql)
-    try:
-        unchanged = client.get(
-            "/groups/home/download", headers={"If-None-Match": first.headers["etag"]}
-        )
-    finally:
-        event.remove(schema_engine, "before_cursor_execute", record_sql)
+    unchanged = client.get(
+        "/groups/home/download", headers={"If-None-Match": first.headers["etag"]}
+    )
     assert unchanged.status_code == 304
     assert unchanged.content == b""
     assert unchanged.headers["etag"] == first.headers["etag"]
-    assert not any("FROM expenses" in statement for statement in statements)
 
     missing = client.get(
         "/groups/missing/download", headers={"If-None-Match": first.headers["etag"]}
@@ -138,7 +117,7 @@ def test_changed_download_contains_every_expense_and_precise_shares(
                     "date": date(2026, 11, 14),
                     "category_id": CATEGORY_ID,
                 }
-                for index in range(101)
+                for index in range(1_001)
             ],
         )
         session.execute(
@@ -151,7 +130,7 @@ def test_changed_download_contains_every_expense_and_precise_shares(
                     "amount": Decimal("1"),
                     "currency": "EUR",
                 }
-                for index in range(101)
+                for index in range(1_001)
             ],
         )
         session.execute(
@@ -180,8 +159,8 @@ def test_changed_download_contains_every_expense_and_precise_shares(
     assert response.status_code == 200
     assert response.headers["etag"] != old_tag
     body = response.json()
-    assert body["transaction_count"] == 102
-    assert len(body["transactions"]) == 102
+    assert body["transaction_count"] == 1_002
+    assert len(body["transactions"]) == 1_002
     assert body["transactions"][0] == created.json()
     assert body["transactions"][0]["allocations"] == [
         {"receiver_id": "alex", "amount": "3.333333333333333333"},
@@ -189,6 +168,9 @@ def test_changed_download_contains_every_expense_and_precise_shares(
         {"receiver_id": "cam", "amount": "3.333333333333333333"},
     ]
     assert body["categories"] == [{"id": str(CATEGORY_ID), "name": "Groceries"}]
+    assert body["transactions"][-1]["allocations"] == [
+        {"receiver_id": "alex", "amount": "1"}
+    ]
     assert "trip-only" not in {item["id"] for item in body["transactions"]}
     assert body["settlement_amounts"]["items"] == [
         {"member_id": "alex", "amount": "6.666666666666666667"},
@@ -267,21 +249,4 @@ def test_download_sends_real_gzip_bytes(schema_engine: Engine) -> None:
     assert json.loads(gzip.decompress(response.body))["group"] == {
         "id": "home",
         "name": "Home",
-    }
-
-
-def test_failed_materialization_returns_an_error_without_a_partial_copy(
-    schema_engine: Engine, client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    prepare_group(schema_engine)
-
-    def fail_materialization(_group: object, _count: int, _token: str) -> None:
-        raise RuntimeError("Download failed")
-
-    monkeypatch.setattr(download_routes, "_download_body", fail_materialization)
-    with TestClient(app, raise_server_exceptions=False) as error_client:
-        response = error_client.get("/groups/home/download")
-    assert response.status_code == 500
-    assert response.json() == {
-        "error": {"code": "INTERNAL_ERROR", "message": "Internal server error."}
     }

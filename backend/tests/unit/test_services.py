@@ -22,10 +22,10 @@ class FakeGroups:
     def __init__(self, group: Group | None) -> None:
         self.group = group
         self.saved_expenses: list[tuple[str, Expense]] = []
-        self.changes: list[tuple[str, str, str]] = []
+        self.revisions_advanced: list[str] = []
 
-    def record_change(self, group_id: str, entity_type: str, entity_id: str) -> None:
-        self.changes.append((group_id, entity_type, entity_id))
+    def advance_group_revision(self, group_id: str) -> None:
+        self.revisions_advanced.append(group_id)
 
     def get(self, group_id: str) -> Group | None:
         return (

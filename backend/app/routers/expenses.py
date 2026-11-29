@@ -124,7 +124,7 @@ def create_expense(
         return build_error_response(
             409,
             "GROUP_TRANSACTION_LIMIT_REACHED",
-            "This group has reached the limit of 50,000 transactions.",
+            "This group has reached the limit of 10,000 transactions.",
         )
     except InvalidParticipantError:
         return build_error_response(
