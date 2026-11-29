@@ -68,6 +68,7 @@ fun AppNavigation(healthModel: HealthViewModel, appModel: AppViewModel) {
                         onSelectMember = appModel::selectMember,
                         onCheckHistory = appModel::checkHistory,
                         onDismissSaveStatus = appModel::dismissSaveStatus,
+                        onTogglePrivacy = appModel::togglePrivacy,
                         onAddExpense = { backStack.add(Add) },
                         onSeeAll = { backStack.add(History) },
                     )
@@ -95,6 +96,7 @@ fun AppNavigation(healthModel: HealthViewModel, appModel: AppViewModel) {
                 entry<History> {
                     HistoryScreen(
                         state = home,
+                        hideAmounts = session.hideAmounts,
                         onBack = { backStack.removeLastOrNull() },
                         onRetry = appModel::refreshGroup,
                     )

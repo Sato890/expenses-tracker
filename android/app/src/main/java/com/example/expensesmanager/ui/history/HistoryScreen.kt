@@ -30,7 +30,7 @@ import com.example.expensesmanager.ui.theme.AppSurface
 import com.example.expensesmanager.ui.theme.AppText
 
 @Composable
-fun HistoryScreen(state: HomeState, onBack: () -> Unit, onRetry: () -> Unit) {
+fun HistoryScreen(state: HomeState, hideAmounts: Boolean, onBack: () -> Unit, onRetry: () -> Unit) {
     val expenses = state.data?.expenses.orEmpty()
     val days = expenses.sortedByDescending { it.date }.groupBy { it.date }.entries.toList()
     Column(
@@ -49,19 +49,19 @@ fun HistoryScreen(state: HomeState, onBack: () -> Unit, onRetry: () -> Unit) {
             if (expenses.isEmpty() && !state.isLoading && !state.loadFailed) {
                 item { Text(stringResource(R.string.no_expenses), color = AppMuted) }
             }
-            items(days, key = { it.key }) { day -> DaySection(day.key, day.value) }
+            items(days, key = { it.key }) { day -> DaySection(day.key, day.value, hideAmounts) }
         }
     }
 }
 
 @Composable
-private fun DaySection(date: String, expenses: List<ExpenseSummary>) {
+private fun DaySection(date: String, expenses: List<ExpenseSummary>, hideAmounts: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(displayDate(date), color = AppMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Column(
             modifier = Modifier.fillMaxWidth().background(AppSurface, RoundedCornerShape(16.dp)).padding(14.dp),
         ) {
-            expenses.forEach { expense -> ActivityRow(expense) }
+            expenses.forEach { expense -> ActivityRow(expense, hideAmounts) }
         }
     }
 }

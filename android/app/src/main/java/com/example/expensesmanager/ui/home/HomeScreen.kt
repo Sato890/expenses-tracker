@@ -67,6 +67,7 @@ fun HomeScreen(
     onSelectMember: (String) -> Unit,
     onCheckHistory: () -> Unit,
     onDismissSaveStatus: () -> Unit,
+    onTogglePrivacy: () -> Unit,
     onAddExpense: () -> Unit,
     onSeeAll: () -> Unit,
     modifier: Modifier = Modifier,
@@ -77,7 +78,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            item { HomeHeader() }
+            item { HomeHeader(session.hideAmounts, onTogglePrivacy) }
             if (session.isLoading) item { CircularProgressIndicator() }
             if (session.loadFailed) item { LoadIssue(onGroupsRetry) }
             if (!session.isLoading && !session.loadFailed && session.groups.isEmpty()) {
@@ -105,8 +106,8 @@ fun HomeScreen(
                     )
                 }
                 if (data.members.isEmpty()) item { Text("This group has no participants yet.", color = AppMuted) }
-                item { GroupCard(data) }
-                item { RecentActivityCard(data.expenses.take(2), onSeeAll) }
+                item { GroupCard(data, session.hideAmounts) }
+                item { RecentActivityCard(data.expenses.take(2), session.hideAmounts, onSeeAll) }
             }
             if (session.saveStatus != SaveStatus.Idle) {
                 item {
@@ -179,7 +180,7 @@ private fun SaveNotice(session: SessionState, onCheckHistory: () -> Unit, onDism
 }
 
 @Composable
-private fun HomeHeader() {
+private fun HomeHeader(hideAmounts: Boolean, onTogglePrivacy: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             modifier = Modifier.size(40.dp).background(Color(0xFF2B4260), RoundedCornerShape(20.dp)),
@@ -188,11 +189,12 @@ private fun HomeHeader() {
             Text("SG", color = AppText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
         Text(stringResource(R.string.home_title), color = AppText, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        TextButton(onClick = onTogglePrivacy) { Text(if (hideAmounts) "Show amounts" else "Hide amounts") }
     }
 }
 
 @Composable
-private fun GroupCard(data: GroupOverview) {
+private fun GroupCard(data: GroupOverview, hideAmounts: Boolean) {
     val balance = data.settlementAmounts.firstOrNull { it.memberId == data.currentMemberId }
         ?.amount?.toBigDecimal()
     val balanceLabel = when (balance?.signum()) {
@@ -222,8 +224,13 @@ private fun GroupCard(data: GroupOverview) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(balanceLabel), color = AppMuted, fontSize = 14.sp)
             Text(
-                balance?.abs()?.toPlainString()?.let(::displayEuros)
-                    ?: stringResource(R.string.no_member_selected),
+                if (balance == null) {
+                    stringResource(R.string.no_member_selected)
+                } else if (hideAmounts) {
+                    "••••"
+                } else {
+                    displayEuros(balance.abs().toPlainString())
+                },
                 color = balanceColor,
                 fontWeight = FontWeight.Bold,
                 fontSize = 30.sp,
@@ -233,7 +240,7 @@ private fun GroupCard(data: GroupOverview) {
 }
 
 @Composable
-private fun RecentActivityCard(expenses: List<ExpenseSummary>, onSeeAll: () -> Unit) {
+private fun RecentActivityCard(expenses: List<ExpenseSummary>, hideAmounts: Boolean, onSeeAll: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -251,14 +258,14 @@ private fun RecentActivityCard(expenses: List<ExpenseSummary>, onSeeAll: () -> U
             if (expenses.isEmpty()) {
                 Text(stringResource(R.string.no_expenses), color = AppMuted)
             } else {
-                expenses.forEach { expense -> ActivityRow(expense) }
+                expenses.forEach { expense -> ActivityRow(expense, hideAmounts) }
             }
         }
     }
 }
 
 @Composable
-internal fun ActivityRow(expense: ExpenseSummary) {
+internal fun ActivityRow(expense: ExpenseSummary, hideAmounts: Boolean = false) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -272,7 +279,12 @@ internal fun ActivityRow(expense: ExpenseSummary) {
             Text(expense.categoryName, color = AppText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(stringResource(R.string.paid_by, expense.payerName), color = AppMuted, fontSize = 14.sp)
         }
-        Text(displayEuros(expense.amount), color = AppText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(
+            if (hideAmounts) "••••" else displayEuros(expense.amount),
+            color = AppText,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+        )
     }
 }
 

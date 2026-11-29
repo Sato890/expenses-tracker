@@ -47,6 +47,8 @@ class AppViewModelTest {
 
         assertEquals("member-2", model.session.value.memberId)
         assertEquals("member-2", prefs.getString("member:group-1", null))
+        model.togglePrivacy()
+        assertEquals(true, model.session.value.hideAmounts)
     }
 
     @Test
@@ -121,18 +123,87 @@ class AppViewModelTest {
         assertEquals(false, model.session.value.historyChecked)
     }
 
+    @Test
+    fun emptyGroupHasNoActingParticipant() = runTest(dispatcher) {
+        val repository = FakeRepository()
+        repository.members = emptyList()
+        val model = AppViewModel(repository, preferences())
+        advanceUntilIdle()
+
+        assertEquals(emptyList<Member>(), model.home.value.data?.members)
+        assertNull(model.session.value.memberId)
+    }
+
+    @Test
+    fun connectionFailureAllowsARealRetry() = runTest(dispatcher) {
+        val repository = FakeRepository()
+        val model = AppViewModel(repository, preferences())
+        advanceUntilIdle()
+        repository.saveResult.completeExceptionally(
+            com.example.expensesmanager.data.ApiFailure.Connection(IOException("refused")),
+        )
+        model.save(NewExpense("10", "category-1", "member-1", "2026-11-29", listOf("member-1")))
+        advanceUntilIdle()
+
+        assertEquals(SaveStatus.ConnectionFailed, model.session.value.saveStatus)
+    }
+
+    @Test
+    fun removedParticipantIsNotSelectedAfterReload() = runTest(dispatcher) {
+        val prefs = preferences()
+        prefs.edit().putString("member:group-1", "deleted-member").apply()
+        val model = AppViewModel(FakeRepository(), prefs)
+        advanceUntilIdle()
+
+        assertNull(model.session.value.memberId)
+        assertEquals(false, prefs.contains("member:group-1"))
+    }
+
+    @Test
+    fun groupRequestFailureIsShownAsRetryableState() = runTest(dispatcher) {
+        val repository = FakeRepository()
+        repository.failGroups = true
+        val model = AppViewModel(repository, preferences())
+        advanceUntilIdle()
+
+        assertEquals(true, model.session.value.loadFailed)
+        repository.failGroups = false
+        model.loadGroups()
+        advanceUntilIdle()
+        assertEquals(false, model.session.value.loadFailed)
+    }
+
+    @Test
+    fun confirmedSaveWithFailedReloadNeverOffersAnotherPost() = runTest(dispatcher) {
+        val repository = FakeRepository()
+        val model = AppViewModel(repository, preferences())
+        advanceUntilIdle()
+        repository.failLoad = true
+        model.save(NewExpense("10", "category-1", "member-1", "2026-11-29", listOf("member-1")))
+        runCurrent()
+        repository.saveResult.complete("expense-1")
+        advanceUntilIdle()
+
+        assertEquals(SaveStatus.ReloadFailed, model.session.value.saveStatus)
+        assertEquals(1, repository.saveCalls)
+    }
+
     private class FakeRepository : GroupRepository {
         var loadCalls = 0
         var saveCalls = 0
         var failLoad = false
+        var failGroups = false
+        var members = listOf(Member("member-1", "Satoshi"), Member("member-2", "Ilaria"))
         val saveResult = CompletableDeferred<String>()
 
-        override suspend fun loadGroups() = listOf(Group("group-1", "Household"))
+        override suspend fun loadGroups(): List<Group> {
+            if (failGroups) throw IOException("Offline")
+            return listOf(Group("group-1", "Household"))
+        }
 
         override suspend fun loadGroupOverview(groupId: String): GroupOverview {
             if (failLoad) throw IOException("Offline")
             loadCalls++
-            val members = listOf(Member("member-1", "Satoshi"), Member("member-2", "Ilaria"))
             return GroupOverview(
                 groupId,
                 "Household",

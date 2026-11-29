@@ -24,6 +24,7 @@ data class SessionState(
     val saveStatus: SaveStatus = SaveStatus.Idle,
     val saveMessage: String? = null,
     val historyChecked: Boolean = false,
+    val hideAmounts: Boolean = false,
 )
 
 class AppViewModel(private val repository: GroupRepository, private val preferences: SharedPreferences) : ViewModel() {
@@ -84,6 +85,10 @@ class AppViewModel(private val repository: GroupRepository, private val preferen
         preferences.edit().putString("member:$groupId", memberId).apply()
         mutableSession.value = mutableSession.value.copy(memberId = memberId)
         mutableHome.value = mutableHome.value.copy(data = mutableHome.value.data?.copy(currentMemberId = memberId))
+    }
+
+    fun togglePrivacy() {
+        mutableSession.value = mutableSession.value.copy(hideAmounts = !mutableSession.value.hideAmounts)
     }
 
     fun refreshGroup() = loadGroup(markHistoryChecked = false)
