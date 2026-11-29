@@ -18,11 +18,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -36,6 +42,9 @@ import com.example.expensesmanager.R
 import com.example.expensesmanager.data.ExpenseSummary
 import com.example.expensesmanager.data.GroupOverview
 import com.example.expensesmanager.ui.CategoryIcon
+import com.example.expensesmanager.ui.SaveStatus
+import com.example.expensesmanager.ui.SessionState
+import com.example.expensesmanager.ui.displayEuros
 import com.example.expensesmanager.ui.theme.AppBackground
 import com.example.expensesmanager.ui.theme.AppCard
 import com.example.expensesmanager.ui.theme.AppMuted
@@ -46,11 +55,18 @@ import com.example.expensesmanager.ui.theme.AppSurface
 import com.example.expensesmanager.ui.theme.AppText
 
 @Composable
+@Suppress("CyclomaticComplexMethod", "ComplexCondition")
 fun HomeScreen(
     state: HomeState,
+    session: SessionState,
     healthState: HealthState,
     onRetry: () -> Unit,
+    onGroupsRetry: () -> Unit,
     onHealthRetry: () -> Unit,
+    onSelectGroup: (String) -> Unit,
+    onSelectMember: (String) -> Unit,
+    onCheckHistory: () -> Unit,
+    onDismissSaveStatus: () -> Unit,
     onAddExpense: () -> Unit,
     onSeeAll: () -> Unit,
     modifier: Modifier = Modifier,
@@ -62,21 +78,103 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             item { HomeHeader() }
+            if (session.isLoading) item { CircularProgressIndicator() }
+            if (session.loadFailed) item { LoadIssue(onGroupsRetry) }
+            if (!session.isLoading && !session.loadFailed && session.groups.isEmpty()) {
+                item { Text("No groups yet. Create and seed a development group on the server.", color = AppMuted) }
+            }
+            if (session.groups.isNotEmpty()) {
+                item {
+                    SelectionMenu(
+                        label = "Group",
+                        placeholder = "Select group",
+                        selected = session.groups.firstOrNull { it.id == session.groupId }?.name,
+                        options = session.groups.map { it.id to it.name },
+                        onSelect = onSelectGroup,
+                    )
+                }
+            }
             state.data?.let { data ->
+                item {
+                    SelectionMenu(
+                        label = "Viewing as",
+                        placeholder = "Select participant",
+                        selected = data.members.firstOrNull { it.id == session.memberId }?.name,
+                        options = data.members.map { it.id to it.name },
+                        onSelect = onSelectMember,
+                    )
+                }
+                if (data.members.isEmpty()) item { Text("This group has no participants yet.", color = AppMuted) }
                 item { GroupCard(data) }
                 item { RecentActivityCard(data.expenses.take(2), onSeeAll) }
+            }
+            if (session.saveStatus != SaveStatus.Idle) {
+                item {
+                    SaveNotice(session, onCheckHistory, onDismissSaveStatus)
+                }
             }
             if (state.isLoading) item { CircularProgressIndicator() }
             if (state.loadFailed) item { LoadIssue(onRetry) }
             if (healthState != HealthState.Connected) item { ServerStatus(healthState, onHealthRetry) }
         }
-        FloatingActionButton(
-            onClick = onAddExpense,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
-            containerColor = AppPrimary,
-            contentColor = AppBackground,
-            shape = CircleShape,
-        ) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_expense)) }
+        if (state.data != null && session.memberId != null &&
+            session.saveStatus != SaveStatus.Pending && session.saveStatus != SaveStatus.Uncertain
+        ) {
+            FloatingActionButton(
+                onClick = onAddExpense,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
+                containerColor = AppPrimary,
+                contentColor = AppBackground,
+                shape = CircleShape,
+            ) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_expense)) }
+        }
+    }
+}
+
+@Composable
+private fun SelectionMenu(
+    label: String,
+    placeholder: String,
+    selected: String?,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+        Text(label, color = AppMuted, fontSize = 14.sp)
+        TextButton(onClick = { expanded = true }) { Text(selected ?: placeholder) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (id, name) ->
+                DropdownMenuItem(text = { Text(name) }, onClick = {
+                    onSelect(id)
+                    expanded = false
+                })
+            }
+        }
+    }
+}
+
+@Composable
+@Suppress("CyclomaticComplexMethod")
+private fun SaveNotice(session: SessionState, onCheckHistory: () -> Unit, onDismiss: () -> Unit) {
+    val status = session.saveStatus
+    val message = session.saveMessage ?: when (status) {
+        SaveStatus.Pending -> "Saving expense…"
+        SaveStatus.Confirmed -> "Expense saved. History and balances updated."
+        SaveStatus.ReloadFailed -> "Expense saved, but the latest history could not load."
+        SaveStatus.Uncertain -> "Save outcome unknown. Check history before adding it again."
+        SaveStatus.Rejected -> "Expense was not saved."
+        SaveStatus.ConnectionFailed -> "Could not connect. Expense was not sent."
+        SaveStatus.Idle -> return
+    }
+    Column {
+        Text(message, color = AppText)
+        if (status == SaveStatus.Uncertain || status == SaveStatus.ReloadFailed) {
+            TextButton(onClick = onCheckHistory) { Text("Check history") }
+        }
+        if (status != SaveStatus.Pending && (status != SaveStatus.Uncertain || session.historyChecked)) {
+            TextButton(onClick = onDismiss) { Text(if (status == SaveStatus.Uncertain) "Done checking" else "Dismiss") }
+        }
     }
 }
 
@@ -124,7 +222,7 @@ private fun GroupCard(data: GroupOverview) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(balanceLabel), color = AppMuted, fontSize = 14.sp)
             Text(
-                balance?.abs()?.toPlainString()?.let { "€$it" }
+                balance?.abs()?.toPlainString()?.let(::displayEuros)
                     ?: stringResource(R.string.no_member_selected),
                 color = balanceColor,
                 fontWeight = FontWeight.Bold,
@@ -174,7 +272,7 @@ internal fun ActivityRow(expense: ExpenseSummary) {
             Text(expense.categoryName, color = AppText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(stringResource(R.string.paid_by, expense.payerName), color = AppMuted, fontSize = 14.sp)
         }
-        Text("€${expense.amount}", color = AppText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(displayEuros(expense.amount), color = AppText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
     }
 }
 

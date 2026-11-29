@@ -43,7 +43,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.expensesmanager.R
+import com.example.expensesmanager.data.Category
+import com.example.expensesmanager.data.Member
 import com.example.expensesmanager.ui.CategoryIcon
+import com.example.expensesmanager.ui.SaveStatus
 import com.example.expensesmanager.ui.ScreenHeader
 import com.example.expensesmanager.ui.categoryIconRes
 import com.example.expensesmanager.ui.displayDate
@@ -56,9 +59,12 @@ import java.util.Locale
 @Composable
 fun AddExpenseScreen(
     state: AddExpenseState,
-    members: List<String>,
-    categories: List<String>,
+    members: List<Member>,
+    categories: List<Category>,
+    saveStatus: SaveStatus,
+    saveMessage: String?,
     onAction: (AddExpenseAction) -> Unit,
+    onSave: () -> Unit,
     onBack: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -86,32 +92,40 @@ fun AddExpenseScreen(
         )
         ChoiceField(
             label = stringResource(R.string.category),
-            value = state.category,
+            value = categories.firstOrNull { it.id == state.category }?.name.orEmpty(),
             placeholder = stringResource(R.string.select_category),
-            options = categories,
+            options = categories.map { it.id to it.name },
             showCategoryIcons = true,
             onSelect = { onAction(AddExpenseAction.SetCategory(it)) },
         )
         ChoiceField(
             label = stringResource(R.string.paid_by_label),
-            value = state.payer,
+            value = members.firstOrNull { it.id == state.payer }?.name.orEmpty(),
             placeholder = stringResource(R.string.select_participant),
-            options = members,
+            options = members.map { it.id to it.name },
             onSelect = { onAction(AddExpenseAction.SetPayer(it)) },
         )
         DateField(state.date) { onAction(AddExpenseAction.SetDate(it)) }
         SplitSection(state, members, onAction)
+        state.error?.let { Text(it, color = com.example.expensesmanager.ui.theme.AppOwe) }
+        saveMessage?.let { Text(it, color = com.example.expensesmanager.ui.theme.AppOwe) }
+        if (saveStatus == SaveStatus.Uncertain) {
+            Text(
+                "The server may have saved this expense. Close this form and check history before trying again.",
+                color = AppText,
+            )
+        }
         Button(
-            onClick = {},
+            onClick = onSave,
             modifier = Modifier.fillMaxWidth(),
-            enabled = false,
+            enabled = saveStatus != SaveStatus.Pending && saveStatus != SaveStatus.Uncertain,
             shape = RoundedCornerShape(14.dp),
-        ) { Text(stringResource(R.string.save_expense)) }
+        ) { Text(if (saveStatus == SaveStatus.Pending) "Saving…" else stringResource(R.string.save_expense)) }
     }
 }
 
 @Composable
-private fun SplitSection(state: AddExpenseState, members: List<String>, onAction: (AddExpenseAction) -> Unit) {
+private fun SplitSection(state: AddExpenseState, members: List<Member>, onAction: (AddExpenseAction) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.split), color = AppText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.equal_split_description), color = AppMuted, fontSize = 14.sp)
@@ -119,9 +133,9 @@ private fun SplitSection(state: AddExpenseState, members: List<String>, onAction
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             members.forEach { member ->
                 FilterChip(
-                    selected = member in state.receivers,
-                    onClick = { onAction(AddExpenseAction.ToggleReceiver(member)) },
-                    label = { Text(member) },
+                    selected = member.id in state.receivers,
+                    onClick = { onAction(AddExpenseAction.ToggleReceiver(member.id)) },
+                    label = { Text(member.name) },
                 )
             }
         }
@@ -133,7 +147,7 @@ private fun ChoiceField(
     label: String,
     value: String,
     placeholder: String,
-    options: List<String>,
+    options: List<Pair<String, String>>,
     showCategoryIcons: Boolean = false,
     onSelect: (String) -> Unit,
 ) {
@@ -149,14 +163,14 @@ private fun ChoiceField(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option) },
+                    text = { Text(option.second) },
                     leadingIcon = if (showCategoryIcons) {
-                        { CategoryIcon(option) }
+                        { CategoryIcon(option.second) }
                     } else {
                         null
                     },
                     onClick = {
-                        onSelect(option)
+                        onSelect(option.first)
                         expanded = false
                     },
                 )

@@ -34,7 +34,7 @@ data class ExpenseSummary(
 data class MemberAmount(val memberId: String, val memberName: String, val amount: String)
 
 interface GroupRepository {
-    suspend fun loadGroups(): List<Group> = emptyList()
+    suspend fun loadGroups(): List<Group>
     suspend fun loadGroupOverview(groupId: String): GroupOverview
-    suspend fun createExpense(groupId: String, expense: NewExpense): String = error("Saving is unavailable")
+    suspend fun createExpense(groupId: String, expense: NewExpense): String
 }
