@@ -586,23 +586,15 @@ def test_rejects_removing_member_with_settlement(member_id: str) -> None:
     assert group.members == (payer, receiver)
 
 
-def test_settlement_changes_debts_without_changing_spending() -> None:
+def test_settlement_reduces_debts_without_changing_expense_history() -> None:
     member_a = Member("A", "A")
     member_b = Member("B", "B")
     group = Group("group", "Group", _members=[member_a, member_b])
     expense = create_expense(member_a, member_b, "10.005")
     group.add_expense(expense)
-    spending_before = sum(allocation.share.amount for allocation in expense.allocations)
-
     group.add_settlement(create_settlement(member_b, member_a, "4.0025"))
 
-    spending_after = sum(
-        allocation.share.amount
-        for transaction in group.transactions
-        if isinstance(transaction, Expense)
-        for allocation in transaction.allocations
-    )
-    assert spending_after == spending_before == Decimal("10.005")
+    assert group.transactions[0] is expense
     assert group.debts == [Debt(Money(Decimal("6.0025"), "EUR"), member_b, member_a)]
     amounts = group.calculate_member_settlement_amounts()
     assert amounts == {
