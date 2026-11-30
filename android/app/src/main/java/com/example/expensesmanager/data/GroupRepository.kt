@@ -37,4 +37,6 @@ interface GroupRepository {
     suspend fun loadGroups(): List<Group>
     suspend fun loadGroupOverview(groupId: String): GroupOverview
     suspend fun createExpense(groupId: String, expense: NewExpense): String
+    suspend fun createGroup(name: String): Group
+    suspend fun createMember(groupId: String, name: String): Member
 }

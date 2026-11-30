@@ -10,6 +10,47 @@ import org.junit.Test
 
 class HttpGroupRepositoryTest {
     @Test
+    fun newGroupAndLocalMemberUseTheirReturnedIds() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/groups") { exchange ->
+            assertEquals(
+                "Trips",
+                JSONObject(
+                    exchange.requestBody.bufferedReader().use {
+                        it.readText()
+                    },
+                ).getString("name"),
+            )
+            val response = """{"id":"group-2","name":"Trips"}"""
+            exchange.sendResponseHeaders(201, response.length.toLong())
+            exchange.responseBody.use { it.write(response.toByteArray()) }
+        }
+        server.createContext("/groups/group-2/members") { exchange ->
+            assertEquals(
+                "Satoshi",
+                JSONObject(
+                    exchange.requestBody.bufferedReader().use {
+                        it.readText()
+                    },
+                ).getString("display_name"),
+            )
+            val response = """{"id":"member-3","display_name":"Satoshi"}"""
+            exchange.sendResponseHeaders(201, response.length.toLong())
+            exchange.responseBody.use { it.write(response.toByteArray()) }
+        }
+        server.start()
+        try {
+            val repository = HttpGroupRepository("http://127.0.0.1:${server.address.port}")
+            val group = repository.createGroup("Trips")
+            val member = repository.createMember(group.id, "Satoshi")
+            assertEquals("group-2", group.id)
+            assertEquals("member-3", member.id)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun completeDownloadUsesServerAmountsAndCatalogIds() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/groups") { exchange ->

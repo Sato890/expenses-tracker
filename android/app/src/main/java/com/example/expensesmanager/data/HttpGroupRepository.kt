@@ -23,6 +23,15 @@ sealed class ApiFailure(message: String, cause: Throwable? = null) : IOException
 }
 
 class HttpGroupRepository(private val baseUrl: String = BuildConfig.API_BASE_URL) : GroupRepository {
+    override suspend fun createGroup(name: String): Group = withContext(Dispatchers.IO) {
+        val body = JSONObject(request("/groups", JSONObject().put("name", name)))
+        Group(body.getString("id"), body.getString("name"))
+    }
+
+    override suspend fun createMember(groupId: String, name: String): Member = withContext(Dispatchers.IO) {
+        val body = JSONObject(request("/groups/$groupId/members", JSONObject().put("display_name", name)))
+        Member(body.getString("id"), body.getString("display_name"))
+    }
     override suspend fun loadGroups(): List<Group> = withContext(Dispatchers.IO) {
         val items = JSONArray(request("/groups"))
         (0 until items.length()).map { index ->
