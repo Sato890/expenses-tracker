@@ -1,7 +1,9 @@
 package com.example.expensesmanager.ui
 
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -19,7 +21,7 @@ import com.example.expensesmanager.ui.theme.AppText
 
 @Composable
 fun ScreenHeader(title: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 56.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(56.dp)) {
         IconButton(onClick = onBack) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -27,6 +29,7 @@ fun ScreenHeader(title: String, onBack: () -> Unit) {
                 tint = AppText,
             )
         }
+        Spacer(Modifier.width(12.dp))
         Text(title, color = AppText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     }
 }

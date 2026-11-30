@@ -19,6 +19,8 @@
     <string name="back">Back</string>
     <string name="amount">Amount</string>
     <string name="history">History</string>
+    <string name="search_history">Search history</string>
+    <string name="no_search_results">No matching expenses</string>
     <string name="history_request_failed">Couldn’t load history</string>
     <string name="category">Category</string>
     <string name="select_category">Select category</string>

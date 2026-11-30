@@ -1,40 +1,63 @@
 package com.example.expensesmanager.ui.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.expensesmanager.HealthState
@@ -53,6 +76,11 @@ import com.example.expensesmanager.ui.theme.AppPrimary
 import com.example.expensesmanager.ui.theme.AppReceive
 import com.example.expensesmanager.ui.theme.AppSurface
 import com.example.expensesmanager.ui.theme.AppText
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+private val homeSideMargin = 24.dp
 
 @Composable
 @Suppress("CyclomaticComplexMethod", "ComplexCondition")
@@ -64,7 +92,7 @@ fun HomeScreen(
     onGroupsRetry: () -> Unit,
     onHealthRetry: () -> Unit,
     onSelectGroup: (String) -> Unit,
-    onSelectMember: (String) -> Unit,
+    onCreateGroup: (String) -> Unit,
     onCheckHistory: () -> Unit,
     onDismissSaveStatus: () -> Unit,
     onTogglePrivacy: () -> Unit,
@@ -75,46 +103,36 @@ fun HomeScreen(
     Box(modifier = modifier.fillMaxSize().background(AppBackground)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(start = homeSideMargin, top = 18.dp, end = homeSideMargin, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            item { HomeHeader(session.hideAmounts, onTogglePrivacy) }
+            item(key = "home_header") { HomeHeader(session.hideAmounts, onTogglePrivacy) }
             if (session.isLoading) item { CircularProgressIndicator() }
             if (session.loadFailed) item { LoadIssue(onGroupsRetry) }
-            if (!session.isLoading && !session.loadFailed && session.groups.isEmpty()) {
-                item { Text("No groups yet. Create and seed a development group on the server.", color = AppMuted) }
+            if (!session.isLoading && !session.loadFailed) {
+                item(key = "group_pager") {
+                    GroupPager(session, state.data, onSelectGroup, onCreateGroup)
+                }
             }
-            if (session.groups.isNotEmpty()) {
-                item {
-                    SelectionMenu(
-                        label = "Group",
-                        placeholder = "Select group",
-                        selected = session.groups.firstOrNull { it.id == session.groupId }?.name,
-                        options = session.groups.map { it.id to it.name },
-                        onSelect = onSelectGroup,
+            if (state.data?.members?.isEmpty() == true) {
+                item { Text("This group has no participants yet.", color = AppMuted) }
+            }
+            if (session.groupId != null) {
+                item(key = "recent_activity") {
+                    RecentActivityCard(
+                        expenses = state.data?.expenses.orEmpty().take(2),
+                        hideAmounts = session.hideAmounts,
+                        isLoading = state.isLoading,
+                        loadFailed = state.loadFailed,
+                        onSeeAll = onSeeAll,
                     )
                 }
             }
-            state.data?.let { data ->
-                item {
-                    SelectionMenu(
-                        label = "Viewing as",
-                        placeholder = "Select participant",
-                        selected = data.members.firstOrNull { it.id == session.memberId }?.name,
-                        options = data.members.map { it.id to it.name },
-                        onSelect = onSelectMember,
-                    )
-                }
-                if (data.members.isEmpty()) item { Text("This group has no participants yet.", color = AppMuted) }
-                item { GroupCard(data, session.hideAmounts) }
-                item { RecentActivityCard(data.expenses.take(2), session.hideAmounts, onSeeAll) }
-            }
-            if (session.saveStatus != SaveStatus.Idle) {
+            if (session.saveStatus != SaveStatus.Idle && session.saveStatus != SaveStatus.Confirmed) {
                 item {
                     SaveNotice(session, onCheckHistory, onDismissSaveStatus)
                 }
             }
-            if (state.isLoading) item { CircularProgressIndicator() }
             if (state.loadFailed) item { LoadIssue(onRetry) }
             if (healthState != HealthState.Connected) item { ServerStatus(healthState, onHealthRetry) }
         }
@@ -133,25 +151,172 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SelectionMenu(
-    label: String,
-    placeholder: String,
-    selected: String?,
-    options: List<Pair<String, String>>,
-    onSelect: (String) -> Unit,
+@Suppress("CyclomaticComplexMethod", "LongMethod", "ComplexCondition")
+private fun GroupPager(
+    session: SessionState,
+    data: GroupOverview?,
+    onSelectGroup: (String) -> Unit,
+    onCreateGroup: (String) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Column {
-        Text(label, color = AppMuted, fontSize = 14.sp)
-        TextButton(onClick = { expanded = true }) { Text(selected ?: placeholder) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { (id, name) ->
-                DropdownMenuItem(text = { Text(name) }, onClick = {
-                    onSelect(id)
-                    expanded = false
-                })
+    val groups = session.groups
+    val selectedIndex = groups.indexOfFirst { it.id == session.groupId }
+    var showCreate by rememberSaveable { mutableStateOf(false) }
+    var groupName by rememberSaveable { mutableStateOf("") }
+    var dragPx by remember { mutableFloatStateOf(0f) }
+    val settle = remember { Animatable(0f) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var settling by remember { mutableStateOf(false) }
+    val drag = if (settling) settle.value else dragPx
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val revealLimit = with(density) { 112.dp.toPx() }
+    val openThreshold = revealLimit * 0.6f
+    val stretchLimit = with(density) { 22.dp.toPx() }
+    LaunchedEffect(session.groupId, groups) {
+        if (showCreate && selectedIndex >= 0 && !session.isCreatingGroup) showCreate = false
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(170.dp)) {
+        val cardWidth = with(density) { maxWidth.toPx() }
+        val cardStep = cardWidth + with(density) { (homeSideMargin * 2).toPx() }
+        val nextIndex = if (drag < 0f) selectedIndex + 1 else selectedIndex - 1
+        val addPull = selectedIndex == groups.lastIndex && drag < 0f
+        val startStretch = selectedIndex == 0 && drag > 0f
+        if (groups.isEmpty()) {
+            AddGroupPrompt(modifier = Modifier.fillMaxSize(), onClick = { showCreate = true })
+        } else {
+            if (addPull) {
+                AddGroupPrompt(
+                    modifier = Modifier.align(Alignment.CenterEnd).width(112.dp).fillMaxHeight()
+                        .alpha((-drag / revealLimit).coerceIn(0f, 1f)),
+                )
+            } else if (nextIndex in groups.indices && drag != 0f) {
+                Box(
+                    modifier = Modifier.fillMaxSize().offset {
+                        IntOffset((drag + if (drag < 0f) cardStep else -cardStep).roundToInt(), 0)
+                    },
+                ) {
+                    GroupCardPlaceholder(groups[nextIndex].name)
+                }
+            }
+            Box(
+                modifier = Modifier.fillMaxSize().offset { IntOffset(if (startStretch) 0 else drag.roundToInt(), 0) }
+                    .graphicsLayer {
+                        if (startStretch) {
+                            scaleX = 1f + drag / cardWidth
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                    }
+                    .pointerInput(selectedIndex, groups.size, cardStep) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                settleJob?.cancel()
+                                dragPx = if (settling) settle.value else 0f
+                                settling = false
+                            },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                val minDrag = if (selectedIndex == groups.lastIndex) -revealLimit else -cardStep
+                                val maxDrag = if (selectedIndex == 0) stretchLimit else cardStep
+                                val resistedAmount = if (selectedIndex == 0 && amount > 0f) amount * 0.35f else amount
+                                dragPx = (dragPx + resistedAmount).coerceIn(minDrag, maxDrag)
+                            },
+                            onDragEnd = {
+                                val releasedAt = dragPx
+                                val target = when {
+                                    dragPx <= -openThreshold && selectedIndex == groups.lastIndex -> null
+                                    dragPx <= -cardWidth * 0.4f -> groups.getOrNull(selectedIndex + 1)?.id
+                                    dragPx >= cardWidth * 0.4f -> groups.getOrNull(selectedIndex - 1)?.id
+                                    else -> null
+                                }
+                                settleJob = scope.launch {
+                                    settle.snapTo(releasedAt)
+                                    settling = true
+                                    val destination = when {
+                                        target != null && releasedAt < 0f -> -cardStep
+                                        target != null -> cardStep
+                                        else -> 0f
+                                    }
+                                    if (selectedIndex == 0 && releasedAt > 0f) {
+                                        settle.animateTo(0f, spring())
+                                    } else {
+                                        settle.animateTo(destination, tween(180))
+                                    }
+                                    if (releasedAt <= -openThreshold && selectedIndex == groups.lastIndex) {
+                                        showCreate = true
+                                    }
+                                    target?.let(onSelectGroup)
+                                    dragPx = 0f
+                                    settling = false
+                                    settle.snapTo(0f)
+                                }
+                            },
+                            onDragCancel = {
+                                settleJob?.cancel()
+                                dragPx = 0f
+                                settling = false
+                            },
+                        )
+                    },
+            ) {
+                if (data?.groupId == groups[selectedIndex.coerceAtLeast(0)].id) {
+                    GroupCard(data, session.hideAmounts)
+                } else {
+                    GroupCardPlaceholder(groups[selectedIndex.coerceAtLeast(0)].name)
+                }
             }
         }
+    }
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { if (!session.isCreatingGroup) showCreate = false },
+            title = { Text("New group") },
+            text = {
+                Column {
+                    OutlinedTextField(value = groupName, onValueChange = {
+                        groupName = it
+                    }, label = { Text("Group name") })
+                    session.createGroupError?.let { Text(it, color = AppOwe) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onCreateGroup(groupName) },
+                    enabled =
+                        groupName.isNotBlank() && !session.isCreatingGroup,
+                ) {
+                    Text(if (session.isCreatingGroup) "Creating…" else "Create")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun AddGroupPrompt(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (onClick == null) {
+                Icon(Icons.Outlined.AddCircleOutline, contentDescription = null, tint = AppPrimary)
+            } else {
+                IconButton(onClick = onClick) {
+                    Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Add group", tint = AppPrimary)
+                }
+            }
+            Text("Add group", color = AppMuted)
+        }
+    }
+}
+
+@Composable
+private fun GroupCardPlaceholder(name: String) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.linearGradient(listOf(Color(0xFF243C5C), Color(0xFF1E314B))),
+            RoundedCornerShape(20.dp),
+        ).padding(22.dp),
+    ) {
+        Text(name, color = AppText, fontWeight = FontWeight.Bold, fontSize = 20.sp)
     }
 }
 
@@ -181,15 +346,31 @@ private fun SaveNotice(session: SessionState, onCheckHistory: () -> Unit, onDism
 
 @Composable
 private fun HomeHeader(hideAmounts: Boolean, onTogglePrivacy: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Box(
-            modifier = Modifier.size(40.dp).background(Color(0xFF2B4260), RoundedCornerShape(20.dp)),
+            modifier = Modifier.size(48.dp).background(Color(0xFF2B4260), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text("SG", color = AppText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
-        Text(stringResource(R.string.home_title), color = AppText, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-        TextButton(onClick = onTogglePrivacy) { Text(if (hideAmounts) "Show amounts" else "Hide amounts") }
+        Text(
+            stringResource(R.string.home_title),
+            modifier = Modifier.weight(1f),
+            color = AppText,
+            fontWeight = FontWeight.Bold,
+            fontSize = 22.sp,
+        )
+        IconButton(onClick = onTogglePrivacy) {
+            Icon(
+                if (hideAmounts) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                contentDescription = if (hideAmounts) "Show amounts" else "Hide amounts",
+                tint = AppText,
+            )
+        }
     }
 }
 
@@ -209,7 +390,7 @@ private fun GroupCard(data: GroupOverview, hideAmounts: Boolean) {
         else -> AppText
     }
     Column(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxSize()
             .background(
                 Brush.linearGradient(listOf(Color(0xFF243C5C), Color(0xFF1E314B))),
                 RoundedCornerShape(20.dp),
@@ -240,7 +421,13 @@ private fun GroupCard(data: GroupOverview, hideAmounts: Boolean) {
 }
 
 @Composable
-private fun RecentActivityCard(expenses: List<ExpenseSummary>, hideAmounts: Boolean, onSeeAll: () -> Unit) {
+private fun RecentActivityCard(
+    expenses: List<ExpenseSummary>,
+    hideAmounts: Boolean,
+    isLoading: Boolean,
+    loadFailed: Boolean,
+    onSeeAll: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -255,7 +442,11 @@ private fun RecentActivityCard(expenses: List<ExpenseSummary>, hideAmounts: Bool
         Column(
             modifier = Modifier.fillMaxWidth().background(AppSurface, RoundedCornerShape(16.dp)).padding(14.dp),
         ) {
-            if (expenses.isEmpty()) {
+            if (isLoading) {
+                CircularProgressIndicator()
+            } else if (loadFailed) {
+                Text(stringResource(R.string.history_request_failed), color = AppMuted)
+            } else if (expenses.isEmpty()) {
                 Text(stringResource(R.string.no_expenses), color = AppMuted)
             } else {
                 expenses.forEach { expense -> ActivityRow(expense, hideAmounts) }
