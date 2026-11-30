@@ -89,24 +89,33 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            item { HomeHeader(session.hideAmounts, onTogglePrivacy) }
+            item(key = "home_header") { HomeHeader(session.hideAmounts, onTogglePrivacy) }
             if (session.isLoading) item { CircularProgressIndicator() }
             if (session.loadFailed) item { LoadIssue(onGroupsRetry) }
             if (!session.isLoading && !session.loadFailed) {
-                item {
+                item(key = "group_pager") {
                     GroupPager(session, state.data, onSelectGroup, onCreateGroup) { addPageVisible = it }
                 }
             }
-            state.data?.let { data ->
-                if (data.members.isEmpty()) item { Text("This group has no participants yet.", color = AppMuted) }
-                if (!addPageVisible) item { RecentActivityCard(data.expenses.take(2), session.hideAmounts, onSeeAll) }
+            if (state.data?.members?.isEmpty() == true) {
+                item { Text("This group has no participants yet.", color = AppMuted) }
+            }
+            if (session.groupId != null && !addPageVisible) {
+                item(key = "recent_activity") {
+                    RecentActivityCard(
+                        expenses = state.data?.expenses.orEmpty().take(2),
+                        hideAmounts = session.hideAmounts,
+                        isLoading = state.isLoading,
+                        loadFailed = state.loadFailed,
+                        onSeeAll = onSeeAll,
+                    )
+                }
             }
             if (session.saveStatus != SaveStatus.Idle && session.saveStatus != SaveStatus.Confirmed) {
                 item {
                     SaveNotice(session, onCheckHistory, onDismissSaveStatus)
                 }
             }
-            if (state.isLoading) item { CircularProgressIndicator() }
             if (state.loadFailed) item { LoadIssue(onRetry) }
             if (healthState != HealthState.Connected) item { ServerStatus(healthState, onHealthRetry) }
         }
@@ -291,7 +300,13 @@ private fun GroupCard(data: GroupOverview, hideAmounts: Boolean) {
 }
 
 @Composable
-private fun RecentActivityCard(expenses: List<ExpenseSummary>, hideAmounts: Boolean, onSeeAll: () -> Unit) {
+private fun RecentActivityCard(
+    expenses: List<ExpenseSummary>,
+    hideAmounts: Boolean,
+    isLoading: Boolean,
+    loadFailed: Boolean,
+    onSeeAll: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -306,7 +321,11 @@ private fun RecentActivityCard(expenses: List<ExpenseSummary>, hideAmounts: Bool
         Column(
             modifier = Modifier.fillMaxWidth().background(AppSurface, RoundedCornerShape(16.dp)).padding(14.dp),
         ) {
-            if (expenses.isEmpty()) {
+            if (isLoading) {
+                CircularProgressIndicator()
+            } else if (loadFailed) {
+                Text(stringResource(R.string.history_request_failed), color = AppMuted)
+            } else if (expenses.isEmpty()) {
                 Text(stringResource(R.string.no_expenses), color = AppMuted)
             } else {
                 expenses.forEach { expense -> ActivityRow(expense, hideAmounts) }
