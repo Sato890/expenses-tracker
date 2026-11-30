@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,9 +36,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,17 +83,7 @@ fun AddExpenseScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         ScreenHeader(stringResource(R.string.add_expense), onBack)
-        OutlinedTextField(
-            value = state.amount,
-            onValueChange = { onAction(AddExpenseAction.SetAmount(it)) },
-            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-            label = { Text(stringResource(R.string.amount)) },
-            prefix = { Text("€") },
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = RoundedCornerShape(14.dp),
-        )
+        AmountField(state.amount, focusRequester) { onAction(AddExpenseAction.SetAmount(it)) }
         ChoiceField(
             label = stringResource(R.string.category),
             value = categories.firstOrNull { it.id == state.category }?.name.orEmpty(),
@@ -126,7 +119,29 @@ fun AddExpenseScreen(
 }
 
 @Composable
+private fun AmountField(value: String, focusRequester: FocusRequester, onValueChange: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+        label = { Text(stringResource(R.string.amount)) },
+        prefix = { Text("€") },
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }),
+        shape = RoundedCornerShape(14.dp),
+    )
+}
+
+@Composable
 private fun SplitSection(state: AddExpenseState, members: List<Member>, onAction: (AddExpenseAction) -> Unit) {
+    val focusManager = LocalFocusManager.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.split), color = AppText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.equal_split_description), color = AppMuted, fontSize = 14.sp)
@@ -135,7 +150,10 @@ private fun SplitSection(state: AddExpenseState, members: List<Member>, onAction
             members.forEach { member ->
                 FilterChip(
                     selected = member.id in state.receivers,
-                    onClick = { onAction(AddExpenseAction.ToggleReceiver(member.id)) },
+                    onClick = {
+                        focusManager.clearFocus()
+                        onAction(AddExpenseAction.ToggleReceiver(member.id))
+                    },
                     label = { Text(member.name) },
                 )
             }
@@ -209,8 +227,12 @@ private fun FormPickerRow(
     isPlaceholder: Boolean = false,
     icon: ImageVector? = null,
 ) {
+    val focusManager = LocalFocusManager.current
     Surface(
-        onClick = onClick,
+        onClick = {
+            focusManager.clearFocus()
+            onClick()
+        },
         modifier = Modifier.fillMaxWidth(),
         color = AppSurface,
         shape = RoundedCornerShape(12.dp),
