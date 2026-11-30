@@ -1,6 +1,9 @@
 package com.example.expensesmanager.ui.home
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -35,16 +40,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.expensesmanager.HealthState
@@ -63,6 +74,7 @@ import com.example.expensesmanager.ui.theme.AppPrimary
 import com.example.expensesmanager.ui.theme.AppReceive
 import com.example.expensesmanager.ui.theme.AppSurface
 import com.example.expensesmanager.ui.theme.AppText
+import kotlin.math.roundToInt
 
 @Composable
 @Suppress("CyclomaticComplexMethod", "ComplexCondition")
@@ -82,7 +94,6 @@ fun HomeScreen(
     onSeeAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var addPageVisible by rememberSaveable { mutableStateOf(false) }
     Box(modifier = modifier.fillMaxSize().background(AppBackground)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -94,13 +105,13 @@ fun HomeScreen(
             if (session.loadFailed) item { LoadIssue(onGroupsRetry) }
             if (!session.isLoading && !session.loadFailed) {
                 item(key = "group_pager") {
-                    GroupPager(session, state.data, onSelectGroup, onCreateGroup) { addPageVisible = it }
+                    GroupPager(session, state.data, onSelectGroup, onCreateGroup)
                 }
             }
             if (state.data?.members?.isEmpty() == true) {
                 item { Text("This group has no participants yet.", color = AppMuted) }
             }
-            if (session.groupId != null && !addPageVisible) {
+            if (session.groupId != null) {
                 item(key = "recent_activity") {
                     RecentActivityCard(
                         expenses = state.data?.expenses.orEmpty().take(2),
@@ -119,7 +130,7 @@ fun HomeScreen(
             if (state.loadFailed) item { LoadIssue(onRetry) }
             if (healthState != HealthState.Connected) item { ServerStatus(healthState, onHealthRetry) }
         }
-        if (!addPageVisible && state.data != null && session.memberId != null &&
+        if (state.data != null && session.memberId != null &&
             session.saveStatus != SaveStatus.Pending && session.saveStatus != SaveStatus.Uncertain
         ) {
             FloatingActionButton(
@@ -134,21 +145,24 @@ fun HomeScreen(
 }
 
 @Composable
-@Suppress("CyclomaticComplexMethod")
+@Suppress("CyclomaticComplexMethod", "LongMethod")
 private fun GroupPager(
     session: SessionState,
     data: GroupOverview?,
     onSelectGroup: (String) -> Unit,
     onCreateGroup: (String) -> Unit,
-    onAddPageVisible: (Boolean) -> Unit,
 ) {
     val groups = session.groups
     val initial = groups.indexOfFirst { it.id == session.groupId }.coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = initial, pageCount = { groups.size + 1 })
+    val pager = rememberPagerState(initialPage = initial, pageCount = { groups.size.coerceAtLeast(1) })
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var groupName by rememberSaveable { mutableStateOf("") }
+    var revealPx by remember { mutableFloatStateOf(0f) }
+    val reveal by animateFloatAsState(revealPx, label = "Add group reveal")
+    val density = LocalDensity.current
+    val revealLimit = with(density) { 112.dp.toPx() }
+    val openThreshold = with(density) { 88.dp.toPx() }
     LaunchedEffect(pager.currentPage, groups) {
-        onAddPageVisible(pager.currentPage == groups.size)
         groups.getOrNull(pager.currentPage)?.id?.let { if (it != session.groupId) onSelectGroup(it) }
     }
     LaunchedEffect(session.groupId, groups) {
@@ -156,21 +170,49 @@ private fun GroupPager(
         if (index >= 0 && index != pager.currentPage) pager.scrollToPage(index)
         if (showCreate && index >= 0 && !session.isCreatingGroup) showCreate = false
     }
-    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(190.dp)) { page ->
-        val group = groups.getOrNull(page)
-        if (group == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(onClick = { showCreate = true }) {
-                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Add group", tint = AppPrimary)
+    Box(
+        modifier = Modifier.fillMaxWidth().height(190.dp).pointerInput(groups.size, pager) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val startedOnLast = groups.isNotEmpty() && pager.currentPage == groups.lastIndex
+                var distance = 0f
+                var pressed = true
+                while (pressed) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (startedOnLast) {
+                        distance += change.position.x - change.previousPosition.x
+                        revealPx = (-distance).coerceIn(0f, revealLimit)
                     }
-                    Text("Add group", color = AppMuted)
+                    pressed = change.pressed
+                }
+                if (startedOnLast && revealPx >= openThreshold) showCreate = true
+                revealPx = 0f
+            }
+        },
+    ) {
+        if (groups.isEmpty()) {
+            AddGroupPrompt(modifier = Modifier.fillMaxSize(), onClick = { showCreate = true })
+        } else {
+            AddGroupPrompt(
+                modifier = Modifier.align(
+                    Alignment.CenterEnd,
+                ).width(112.dp).fillMaxHeight().alpha(reveal / revealLimit),
+            )
+            HorizontalPager(
+                state = pager,
+                overscrollEffect = null,
+                modifier = Modifier.fillMaxSize().offset { IntOffset(-reveal.roundToInt(), 0) },
+            ) { page ->
+                val group = groups[page]
+                if (data?.groupId == group.id) {
+                    GroupCard(data, session.hideAmounts)
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
                 }
             }
-        } else if (data?.groupId == group.id) {
-            GroupCard(data, session.hideAmounts)
-        } else {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
     }
     if (showCreate) {
@@ -196,6 +238,22 @@ private fun GroupPager(
             },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun AddGroupPrompt(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (onClick == null) {
+                Icon(Icons.Outlined.AddCircleOutline, contentDescription = null, tint = AppPrimary)
+            } else {
+                IconButton(onClick = onClick) {
+                    Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Add group", tint = AppPrimary)
+                }
+            }
+            Text("Add group", color = AppMuted)
+        }
     }
 }
 
