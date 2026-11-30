@@ -1,6 +1,7 @@
 package com.example.expensesmanager.ui.home
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -48,9 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -169,14 +171,16 @@ private fun GroupPager(
     val density = LocalDensity.current
     val revealLimit = with(density) { 112.dp.toPx() }
     val openThreshold = revealLimit * 0.6f
+    val stretchLimit = with(density) { 22.dp.toPx() }
     LaunchedEffect(session.groupId, groups) {
         if (showCreate && selectedIndex >= 0 && !session.isCreatingGroup) showCreate = false
     }
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(170.dp).clipToBounds()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(170.dp)) {
         val cardWidth = with(density) { maxWidth.toPx() }
         val cardStep = cardWidth + with(density) { (homeSideMargin * 2).toPx() }
         val nextIndex = if (drag < 0f) selectedIndex + 1 else selectedIndex - 1
         val addPull = selectedIndex == groups.lastIndex && drag < 0f
+        val startStretch = selectedIndex == 0 && drag > 0f
         if (groups.isEmpty()) {
             AddGroupPrompt(modifier = Modifier.fillMaxSize(), onClick = { showCreate = true })
         } else {
@@ -195,7 +199,13 @@ private fun GroupPager(
                 }
             }
             Box(
-                modifier = Modifier.fillMaxSize().offset { IntOffset(drag.roundToInt(), 0) }
+                modifier = Modifier.fillMaxSize().offset { IntOffset(if (startStretch) 0 else drag.roundToInt(), 0) }
+                    .graphicsLayer {
+                        if (startStretch) {
+                            scaleX = 1f + drag / cardWidth
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                    }
                     .pointerInput(selectedIndex, groups.size, cardStep) {
                         detectHorizontalDragGestures(
                             onDragStart = {
@@ -206,8 +216,9 @@ private fun GroupPager(
                             onHorizontalDrag = { change, amount ->
                                 change.consume()
                                 val minDrag = if (selectedIndex == groups.lastIndex) -revealLimit else -cardStep
-                                val maxDrag = if (selectedIndex == 0) 0f else cardStep
-                                dragPx = (dragPx + amount).coerceIn(minDrag, maxDrag)
+                                val maxDrag = if (selectedIndex == 0) stretchLimit else cardStep
+                                val resistedAmount = if (selectedIndex == 0 && amount > 0f) amount * 0.35f else amount
+                                dragPx = (dragPx + resistedAmount).coerceIn(minDrag, maxDrag)
                             },
                             onDragEnd = {
                                 val releasedAt = dragPx
@@ -225,7 +236,11 @@ private fun GroupPager(
                                         target != null -> cardStep
                                         else -> 0f
                                     }
-                                    settle.animateTo(destination, tween(180))
+                                    if (selectedIndex == 0 && releasedAt > 0f) {
+                                        settle.animateTo(0f, spring())
+                                    } else {
+                                        settle.animateTo(destination, tween(180))
+                                    }
                                     if (releasedAt <= -openThreshold && selectedIndex == groups.lastIndex) {
                                         showCreate = true
                                     }
