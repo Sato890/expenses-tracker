@@ -2,6 +2,8 @@ package com.example.expensesmanager.ui.add
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import com.example.expensesmanager.data.NewExpense
+import java.math.BigDecimal
 import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +15,7 @@ data class AddExpenseState(
     val payer: String = "",
     val date: String = "",
     val receivers: List<String> = emptyList(),
+    val error: String? = null,
 )
 
 sealed interface AddExpenseAction {
@@ -20,7 +23,7 @@ sealed interface AddExpenseAction {
     data class SetCategory(val value: String) : AddExpenseAction
     data class SetPayer(val value: String) : AddExpenseAction
     data class SetDate(val value: String) : AddExpenseAction
-    data class ToggleReceiver(val name: String) : AddExpenseAction
+    data class ToggleReceiver(val id: String) : AddExpenseAction
 }
 
 class AddExpenseViewModel(private val savedStateHandle: SavedStateHandle) : ViewModel() {
@@ -34,10 +37,10 @@ class AddExpenseViewModel(private val savedStateHandle: SavedStateHandle) : View
         ),
     )
     val state = mutableState.asStateFlow()
-    fun initialize(members: List<String>) {
+    fun initialize(members: List<String>, selectedMemberId: String) {
         if (savedStateHandle.contains(INITIALIZED_KEY)) return
         savedStateHandle[INITIALIZED_KEY] = true
-        update(mutableState.value.copy(payer = members.firstOrNull().orEmpty(), receivers = members))
+        update(mutableState.value.copy(payer = selectedMemberId, receivers = members))
     }
 
     fun onAction(action: AddExpenseAction) {
@@ -52,14 +55,33 @@ class AddExpenseViewModel(private val savedStateHandle: SavedStateHandle) : View
             is AddExpenseAction.SetDate -> current.copy(date = action.value)
 
             is AddExpenseAction.ToggleReceiver -> current.copy(
-                receivers = if (action.name in current.receivers) {
-                    current.receivers - action.name
+                receivers = if (action.id in current.receivers) {
+                    current.receivers - action.id
                 } else {
-                    current.receivers + action.name
+                    current.receivers + action.id
                 },
             )
         }
-        update(next)
+        update(next.copy(error = null))
+    }
+
+    fun submit(onValid: (NewExpense) -> Unit) {
+        val form = mutableState.value
+        val amount = form.amount.replace(',', '.')
+        val validAmount = amount.matches(Regex("[0-9]+(\\.[0-9]+)?")) &&
+            amount.length <= 18 && amount.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true
+        val error = when {
+            !validAmount -> "Enter an amount greater than zero."
+            form.category.isEmpty() -> "Choose a category."
+            form.payer.isEmpty() -> "Choose who paid."
+            form.receivers.isEmpty() -> "Choose at least one person to split with."
+            else -> null
+        }
+        if (error != null) {
+            mutableState.value = form.copy(error = error)
+            return
+        }
+        onValid(NewExpense(amount, form.category, form.payer, form.date, form.receivers))
     }
 
     private fun update(value: AddExpenseState) {
