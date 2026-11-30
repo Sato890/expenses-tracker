@@ -78,6 +78,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private val homeSideMargin = 24.dp
+
 @Composable
 @Suppress("CyclomaticComplexMethod", "ComplexCondition")
 fun HomeScreen(
@@ -99,7 +101,7 @@ fun HomeScreen(
     Box(modifier = modifier.fillMaxSize().background(AppBackground)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(start = homeSideMargin, top = 18.dp, end = homeSideMargin, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             item(key = "home_header") { HomeHeader(session.hideAmounts, onTogglePrivacy) }
@@ -172,6 +174,7 @@ private fun GroupPager(
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(170.dp).clipToBounds()) {
         val cardWidth = with(density) { maxWidth.toPx() }
+        val cardStep = cardWidth + with(density) { (homeSideMargin * 2).toPx() }
         val nextIndex = if (drag < 0f) selectedIndex + 1 else selectedIndex - 1
         val addPull = selectedIndex == groups.lastIndex && drag < 0f
         if (groups.isEmpty()) {
@@ -185,7 +188,7 @@ private fun GroupPager(
             } else if (nextIndex in groups.indices && drag != 0f) {
                 Box(
                     modifier = Modifier.fillMaxSize().offset {
-                        IntOffset((drag + if (drag < 0f) cardWidth else -cardWidth).roundToInt(), 0)
+                        IntOffset((drag + if (drag < 0f) cardStep else -cardStep).roundToInt(), 0)
                     },
                 ) {
                     GroupCardPlaceholder(groups[nextIndex].name)
@@ -193,7 +196,7 @@ private fun GroupPager(
             }
             Box(
                 modifier = Modifier.fillMaxSize().offset { IntOffset(drag.roundToInt(), 0) }
-                    .pointerInput(selectedIndex, groups.size, cardWidth) {
+                    .pointerInput(selectedIndex, groups.size, cardStep) {
                         detectHorizontalDragGestures(
                             onDragStart = {
                                 settleJob?.cancel()
@@ -202,24 +205,24 @@ private fun GroupPager(
                             },
                             onHorizontalDrag = { change, amount ->
                                 change.consume()
-                                val minDrag = if (selectedIndex == groups.lastIndex) -revealLimit else -cardWidth
-                                val maxDrag = if (selectedIndex == 0) 0f else cardWidth
+                                val minDrag = if (selectedIndex == groups.lastIndex) -revealLimit else -cardStep
+                                val maxDrag = if (selectedIndex == 0) 0f else cardStep
                                 dragPx = (dragPx + amount).coerceIn(minDrag, maxDrag)
                             },
                             onDragEnd = {
                                 val releasedAt = dragPx
                                 val target = when {
                                     dragPx <= -openThreshold && selectedIndex == groups.lastIndex -> null
-                                    dragPx <= -cardWidth * 0.65f -> groups.getOrNull(selectedIndex + 1)?.id
-                                    dragPx >= cardWidth * 0.65f -> groups.getOrNull(selectedIndex - 1)?.id
+                                    dragPx <= -cardWidth * 0.6f -> groups.getOrNull(selectedIndex + 1)?.id
+                                    dragPx >= cardWidth * 0.6f -> groups.getOrNull(selectedIndex - 1)?.id
                                     else -> null
                                 }
                                 settleJob = scope.launch {
                                     settle.snapTo(releasedAt)
                                     settling = true
                                     val destination = when {
-                                        target != null && releasedAt < 0f -> -cardWidth
-                                        target != null -> cardWidth
+                                        target != null && releasedAt < 0f -> -cardStep
+                                        target != null -> cardStep
                                         else -> 0f
                                     }
                                     settle.animateTo(destination, tween(180))
