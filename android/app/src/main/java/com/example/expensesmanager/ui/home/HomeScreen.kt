@@ -1,11 +1,12 @@
 package com.example.expensesmanager.ui.home
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,14 +42,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -75,6 +75,8 @@ import com.example.expensesmanager.ui.theme.AppReceive
 import com.example.expensesmanager.ui.theme.AppSurface
 import com.example.expensesmanager.ui.theme.AppText
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @Composable
 @Suppress("CyclomaticComplexMethod", "ComplexCondition")
@@ -145,7 +147,7 @@ fun HomeScreen(
 }
 
 @Composable
-@Suppress("CyclomaticComplexMethod", "LongMethod")
+@Suppress("CyclomaticComplexMethod", "LongMethod", "ComplexCondition")
 private fun GroupPager(
     session: SessionState,
     data: GroupOverview?,
@@ -153,64 +155,95 @@ private fun GroupPager(
     onCreateGroup: (String) -> Unit,
 ) {
     val groups = session.groups
-    val initial = groups.indexOfFirst { it.id == session.groupId }.coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = initial, pageCount = { groups.size.coerceAtLeast(1) })
+    val selectedIndex = groups.indexOfFirst { it.id == session.groupId }
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var groupName by rememberSaveable { mutableStateOf("") }
-    var revealPx by remember { mutableFloatStateOf(0f) }
-    val reveal by animateFloatAsState(revealPx, label = "Add group reveal")
+    var dragPx by remember { mutableFloatStateOf(0f) }
+    val settle = remember { Animatable(0f) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var settling by remember { mutableStateOf(false) }
+    val drag = if (settling) settle.value else dragPx
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val revealLimit = with(density) { 112.dp.toPx() }
-    val openThreshold = with(density) { 88.dp.toPx() }
-    LaunchedEffect(pager.currentPage, groups) {
-        groups.getOrNull(pager.currentPage)?.id?.let { if (it != session.groupId) onSelectGroup(it) }
-    }
+    val openThreshold = with(density) { 64.dp.toPx() }
     LaunchedEffect(session.groupId, groups) {
-        val index = groups.indexOfFirst { it.id == session.groupId }
-        if (index >= 0 && index != pager.currentPage) pager.scrollToPage(index)
-        if (showCreate && index >= 0 && !session.isCreatingGroup) showCreate = false
+        if (showCreate && selectedIndex >= 0 && !session.isCreatingGroup) showCreate = false
     }
-    Box(
-        modifier = Modifier.fillMaxWidth().height(190.dp).pointerInput(groups.size, pager) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val startedOnLast = groups.isNotEmpty() && pager.currentPage == groups.lastIndex
-                var distance = 0f
-                var pressed = true
-                while (pressed) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (startedOnLast) {
-                        distance += change.position.x - change.previousPosition.x
-                        revealPx = (-distance).coerceIn(0f, revealLimit)
-                    }
-                    pressed = change.pressed
-                }
-                if (startedOnLast && revealPx >= openThreshold) showCreate = true
-                revealPx = 0f
-            }
-        },
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(170.dp).clipToBounds()) {
+        val cardWidth = with(density) { maxWidth.toPx() }
+        val nextIndex = if (drag < 0f) selectedIndex + 1 else selectedIndex - 1
+        val addPull = selectedIndex == groups.lastIndex && drag < 0f
         if (groups.isEmpty()) {
             AddGroupPrompt(modifier = Modifier.fillMaxSize(), onClick = { showCreate = true })
         } else {
-            AddGroupPrompt(
-                modifier = Modifier.align(
-                    Alignment.CenterEnd,
-                ).width(112.dp).fillMaxHeight().alpha(reveal / revealLimit),
-            )
-            HorizontalPager(
-                state = pager,
-                overscrollEffect = null,
-                modifier = Modifier.fillMaxSize().offset { IntOffset(-reveal.roundToInt(), 0) },
-            ) { page ->
-                val group = groups[page]
-                if (data?.groupId == group.id) {
+            if (addPull) {
+                AddGroupPrompt(
+                    modifier = Modifier.align(Alignment.CenterEnd).width(112.dp).fillMaxHeight()
+                        .alpha((-drag / revealLimit).coerceIn(0f, 1f)),
+                )
+            } else if (nextIndex in groups.indices && drag != 0f) {
+                Box(
+                    modifier = Modifier.fillMaxSize().offset {
+                        IntOffset((drag + if (drag < 0f) cardWidth else -cardWidth).roundToInt(), 0)
+                    },
+                ) {
+                    GroupCardPlaceholder(groups[nextIndex].name)
+                }
+            }
+            Box(
+                modifier = Modifier.fillMaxSize().offset { IntOffset(drag.roundToInt(), 0) }
+                    .pointerInput(selectedIndex, groups.size, cardWidth) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                settleJob?.cancel()
+                                dragPx = if (settling) settle.value else 0f
+                                settling = false
+                            },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                val minDrag = if (selectedIndex == groups.lastIndex) -revealLimit else -cardWidth
+                                val maxDrag = if (selectedIndex == 0) 0f else cardWidth
+                                dragPx = (dragPx + amount).coerceIn(minDrag, maxDrag)
+                            },
+                            onDragEnd = {
+                                val releasedAt = dragPx
+                                val target = when {
+                                    dragPx <= -openThreshold && selectedIndex == groups.lastIndex -> null
+                                    dragPx <= -cardWidth * 0.65f -> groups.getOrNull(selectedIndex + 1)?.id
+                                    dragPx >= cardWidth * 0.65f -> groups.getOrNull(selectedIndex - 1)?.id
+                                    else -> null
+                                }
+                                settleJob = scope.launch {
+                                    settle.snapTo(releasedAt)
+                                    settling = true
+                                    val destination = when {
+                                        target != null && releasedAt < 0f -> -cardWidth
+                                        target != null -> cardWidth
+                                        else -> 0f
+                                    }
+                                    settle.animateTo(destination, tween(180))
+                                    if (releasedAt <= -openThreshold && selectedIndex == groups.lastIndex) {
+                                        showCreate = true
+                                    }
+                                    target?.let(onSelectGroup)
+                                    dragPx = 0f
+                                    settling = false
+                                    settle.snapTo(0f)
+                                }
+                            },
+                            onDragCancel = {
+                                settleJob?.cancel()
+                                dragPx = 0f
+                                settling = false
+                            },
+                        )
+                    },
+            ) {
+                if (data?.groupId == groups[selectedIndex.coerceAtLeast(0)].id) {
                     GroupCard(data, session.hideAmounts)
                 } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    GroupCardPlaceholder(groups[selectedIndex.coerceAtLeast(0)].name)
                 }
             }
         }
@@ -254,6 +287,18 @@ private fun AddGroupPrompt(modifier: Modifier = Modifier, onClick: (() -> Unit)?
             }
             Text("Add group", color = AppMuted)
         }
+    }
+}
+
+@Composable
+private fun GroupCardPlaceholder(name: String) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            Brush.linearGradient(listOf(Color(0xFF243C5C), Color(0xFF1E314B))),
+            RoundedCornerShape(20.dp),
+        ).padding(22.dp),
+    ) {
+        Text(name, color = AppText, fontWeight = FontWeight.Bold, fontSize = 20.sp)
     }
 }
 
@@ -327,7 +372,7 @@ private fun GroupCard(data: GroupOverview, hideAmounts: Boolean) {
         else -> AppText
     }
     Column(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxSize()
             .background(
                 Brush.linearGradient(listOf(Color(0xFF243C5C), Color(0xFF1E314B))),
                 RoundedCornerShape(20.dp),
