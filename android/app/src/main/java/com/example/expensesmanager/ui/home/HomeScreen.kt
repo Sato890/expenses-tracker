@@ -168,7 +168,7 @@ private fun GroupPager(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val revealLimit = with(density) { 112.dp.toPx() }
-    val openThreshold = with(density) { 64.dp.toPx() }
+    val openThreshold = revealLimit * 0.6f
     LaunchedEffect(session.groupId, groups) {
         if (showCreate && selectedIndex >= 0 && !session.isCreatingGroup) showCreate = false
     }
@@ -213,8 +213,8 @@ private fun GroupPager(
                                 val releasedAt = dragPx
                                 val target = when {
                                     dragPx <= -openThreshold && selectedIndex == groups.lastIndex -> null
-                                    dragPx <= -cardWidth * 0.6f -> groups.getOrNull(selectedIndex + 1)?.id
-                                    dragPx >= cardWidth * 0.6f -> groups.getOrNull(selectedIndex - 1)?.id
+                                    dragPx <= -cardWidth * 0.4f -> groups.getOrNull(selectedIndex + 1)?.id
+                                    dragPx >= cardWidth * 0.4f -> groups.getOrNull(selectedIndex - 1)?.id
                                     else -> null
                                 }
                                 settleJob = scope.launch {
