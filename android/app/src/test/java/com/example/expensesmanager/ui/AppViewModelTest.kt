@@ -189,6 +189,11 @@ class AppViewModelTest {
     }
 
     private class FakeRepository : GroupRepository {
+        override suspend fun createGroup(name: String): Group = error("Group creation is not used in these tests")
+
+        override suspend fun createMember(groupId: String, name: String): Member =
+            error("Member creation is not used in these tests")
+
         var loadCalls = 0
         var saveCalls = 0
         var failLoad = false
