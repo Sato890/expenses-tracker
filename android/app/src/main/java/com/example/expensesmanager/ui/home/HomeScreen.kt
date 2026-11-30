@@ -6,28 +6,38 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +74,7 @@ fun HomeScreen(
     onGroupsRetry: () -> Unit,
     onHealthRetry: () -> Unit,
     onSelectGroup: (String) -> Unit,
-    onSelectMember: (String) -> Unit,
+    onCreateGroup: (String) -> Unit,
     onCheckHistory: () -> Unit,
     onDismissSaveStatus: () -> Unit,
     onTogglePrivacy: () -> Unit,
@@ -72,6 +82,7 @@ fun HomeScreen(
     onSeeAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var addPageVisible by rememberSaveable { mutableStateOf(false) }
     Box(modifier = modifier.fillMaxSize().background(AppBackground)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -81,35 +92,16 @@ fun HomeScreen(
             item { HomeHeader(session.hideAmounts, onTogglePrivacy) }
             if (session.isLoading) item { CircularProgressIndicator() }
             if (session.loadFailed) item { LoadIssue(onGroupsRetry) }
-            if (!session.isLoading && !session.loadFailed && session.groups.isEmpty()) {
-                item { Text("No groups yet. Create and seed a development group on the server.", color = AppMuted) }
-            }
-            if (session.groups.isNotEmpty()) {
+            if (!session.isLoading && !session.loadFailed) {
                 item {
-                    SelectionMenu(
-                        label = "Group",
-                        placeholder = "Select group",
-                        selected = session.groups.firstOrNull { it.id == session.groupId }?.name,
-                        options = session.groups.map { it.id to it.name },
-                        onSelect = onSelectGroup,
-                    )
+                    GroupPager(session, state.data, onSelectGroup, onCreateGroup) { addPageVisible = it }
                 }
             }
             state.data?.let { data ->
-                item {
-                    SelectionMenu(
-                        label = "Viewing as",
-                        placeholder = "Select participant",
-                        selected = data.members.firstOrNull { it.id == session.memberId }?.name,
-                        options = data.members.map { it.id to it.name },
-                        onSelect = onSelectMember,
-                    )
-                }
                 if (data.members.isEmpty()) item { Text("This group has no participants yet.", color = AppMuted) }
-                item { GroupCard(data, session.hideAmounts) }
-                item { RecentActivityCard(data.expenses.take(2), session.hideAmounts, onSeeAll) }
+                if (!addPageVisible) item { RecentActivityCard(data.expenses.take(2), session.hideAmounts, onSeeAll) }
             }
-            if (session.saveStatus != SaveStatus.Idle) {
+            if (session.saveStatus != SaveStatus.Idle && session.saveStatus != SaveStatus.Confirmed) {
                 item {
                     SaveNotice(session, onCheckHistory, onDismissSaveStatus)
                 }
@@ -118,7 +110,7 @@ fun HomeScreen(
             if (state.loadFailed) item { LoadIssue(onRetry) }
             if (healthState != HealthState.Connected) item { ServerStatus(healthState, onHealthRetry) }
         }
-        if (state.data != null && session.memberId != null &&
+        if (!addPageVisible && state.data != null && session.memberId != null &&
             session.saveStatus != SaveStatus.Pending && session.saveStatus != SaveStatus.Uncertain
         ) {
             FloatingActionButton(
@@ -133,25 +125,68 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SelectionMenu(
-    label: String,
-    placeholder: String,
-    selected: String?,
-    options: List<Pair<String, String>>,
-    onSelect: (String) -> Unit,
+@Suppress("CyclomaticComplexMethod")
+private fun GroupPager(
+    session: SessionState,
+    data: GroupOverview?,
+    onSelectGroup: (String) -> Unit,
+    onCreateGroup: (String) -> Unit,
+    onAddPageVisible: (Boolean) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Column {
-        Text(label, color = AppMuted, fontSize = 14.sp)
-        TextButton(onClick = { expanded = true }) { Text(selected ?: placeholder) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { (id, name) ->
-                DropdownMenuItem(text = { Text(name) }, onClick = {
-                    onSelect(id)
-                    expanded = false
-                })
+    val groups = session.groups
+    val initial = groups.indexOfFirst { it.id == session.groupId }.coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = initial, pageCount = { groups.size + 1 })
+    var showCreate by rememberSaveable { mutableStateOf(false) }
+    var groupName by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(pager.currentPage, groups) {
+        onAddPageVisible(pager.currentPage == groups.size)
+        groups.getOrNull(pager.currentPage)?.id?.let { if (it != session.groupId) onSelectGroup(it) }
+    }
+    LaunchedEffect(session.groupId, groups) {
+        val index = groups.indexOfFirst { it.id == session.groupId }
+        if (index >= 0 && index != pager.currentPage) pager.scrollToPage(index)
+        if (showCreate && index >= 0 && !session.isCreatingGroup) showCreate = false
+    }
+    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(190.dp)) { page ->
+        val group = groups.getOrNull(page)
+        if (group == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = { showCreate = true }) {
+                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "Add group", tint = AppPrimary)
+                    }
+                    Text("Add group", color = AppMuted)
+                }
             }
+        } else if (data?.groupId == group.id) {
+            GroupCard(data, session.hideAmounts)
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
+    }
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { if (!session.isCreatingGroup) showCreate = false },
+            title = { Text("New group") },
+            text = {
+                Column {
+                    OutlinedTextField(value = groupName, onValueChange = {
+                        groupName = it
+                    }, label = { Text("Group name") })
+                    session.createGroupError?.let { Text(it, color = AppOwe) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onCreateGroup(groupName) },
+                    enabled =
+                        groupName.isNotBlank() && !session.isCreatingGroup,
+                ) {
+                    Text(if (session.isCreatingGroup) "Creating…" else "Create")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -181,15 +216,31 @@ private fun SaveNotice(session: SessionState, onCheckHistory: () -> Unit, onDism
 
 @Composable
 private fun HomeHeader(hideAmounts: Boolean, onTogglePrivacy: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Box(
-            modifier = Modifier.size(40.dp).background(Color(0xFF2B4260), RoundedCornerShape(20.dp)),
+            modifier = Modifier.size(48.dp).background(Color(0xFF2B4260), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text("SG", color = AppText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
-        Text(stringResource(R.string.home_title), color = AppText, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-        TextButton(onClick = onTogglePrivacy) { Text(if (hideAmounts) "Show amounts" else "Hide amounts") }
+        Text(
+            stringResource(R.string.home_title),
+            modifier = Modifier.weight(1f),
+            color = AppText,
+            fontWeight = FontWeight.Bold,
+            fontSize = 22.sp,
+        )
+        IconButton(onClick = onTogglePrivacy) {
+            Icon(
+                if (hideAmounts) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                contentDescription = if (hideAmounts) "Show amounts" else "Hide amounts",
+                tint = AppText,
+            )
+        }
     }
 }
 

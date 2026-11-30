@@ -15,6 +15,10 @@ import kotlinx.coroutines.launch
 
 enum class SaveStatus { Idle, Pending, Confirmed, ReloadFailed, Uncertain, Rejected, ConnectionFailed }
 
+private const val DEVELOPMENT_GROUP_ID = "group-1"
+private const val DEVELOPMENT_MEMBER_ID = "member-1"
+private const val DEVELOPMENT_MEMBER_NAME = "Satoshi"
+
 data class SessionState(
     val groups: List<Group> = emptyList(),
     val groupId: String? = null,
@@ -25,6 +29,8 @@ data class SessionState(
     val saveMessage: String? = null,
     val historyChecked: Boolean = false,
     val hideAmounts: Boolean = false,
+    val isCreatingGroup: Boolean = false,
+    val createGroupError: String? = null,
 )
 
 class AppViewModel(private val repository: GroupRepository, private val preferences: SharedPreferences) : ViewModel() {
@@ -48,7 +54,7 @@ class AppViewModel(private val repository: GroupRepository, private val preferen
             try {
                 val groups = repository.loadGroups()
                 val preferred = preferences.getString("group", null)
-                val selected = groups.firstOrNull { it.id == preferred } ?: groups.singleOrNull()
+                val selected = groups.firstOrNull { it.id == preferred } ?: groups.firstOrNull()
                 mutableSession.value = mutableSession.value.copy(
                     groups = groups,
                     groupId = selected?.id,
@@ -79,14 +85,6 @@ class AppViewModel(private val repository: GroupRepository, private val preferen
         refreshGroup()
     }
 
-    fun selectMember(memberId: String) {
-        val groupId = mutableSession.value.groupId ?: return
-        if (mutableHome.value.data?.members?.none { it.id == memberId } != false) return
-        preferences.edit().putString("member:$groupId", memberId).apply()
-        mutableSession.value = mutableSession.value.copy(memberId = memberId)
-        mutableHome.value = mutableHome.value.copy(data = mutableHome.value.data?.copy(currentMemberId = memberId))
-    }
-
     fun togglePrivacy() {
         mutableSession.value = mutableSession.value.copy(hideAmounts = !mutableSession.value.hideAmounts)
     }
@@ -101,8 +99,15 @@ class AppViewModel(private val repository: GroupRepository, private val preferen
             try {
                 val data = repository.loadGroupOverview(groupId)
                 if (mutableSession.value.groupId != groupId) return@launch
-                val memberId = mutableSession.value.memberId?.takeIf { id -> data.members.any { it.id == id } }
-                if (memberId == null) preferences.edit().remove("member:$groupId").apply()
+                val storedId = mutableSession.value.memberId?.takeIf { id -> data.members.any { it.id == id } }
+                val memberId = storedId ?: DEVELOPMENT_MEMBER_ID.takeIf {
+                    groupId == DEVELOPMENT_GROUP_ID && data.members.any { member -> member.id == it }
+                }
+                if (memberId == null) {
+                    preferences.edit().remove("member:$groupId").apply()
+                } else {
+                    preferences.edit().putString("member:$groupId", memberId).apply()
+                }
                 mutableSession.value = mutableSession.value.copy(
                     memberId = memberId,
                     historyChecked = mutableSession.value.historyChecked || markHistoryChecked,
@@ -116,6 +121,30 @@ class AppViewModel(private val repository: GroupRepository, private val preferen
                 ) {
                     mutableHome.value = HomeState(isLoading = false, loadFailed = true)
                 }
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    fun createGroup(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || mutableSession.value.isCreatingGroup) return
+        mutableSession.value = mutableSession.value.copy(isCreatingGroup = true, createGroupError = null)
+        viewModelScope.launch {
+            try {
+                val group = repository.createGroup(trimmed)
+                val member = repository.createMember(group.id, DEVELOPMENT_MEMBER_NAME)
+                preferences.edit().putString("member:${group.id}", member.id).apply()
+                val groups = repository.loadGroups()
+                mutableSession.value = mutableSession.value.copy(groups = groups, isCreatingGroup = false)
+                selectGroup(group.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mutableSession.value = mutableSession.value.copy(
+                    isCreatingGroup = false,
+                    createGroupError = "Could not finish creating the group. Refresh groups before trying again.",
+                )
             }
         }
     }

@@ -37,16 +37,13 @@ class AppViewModelTest {
     }
 
     @Test
-    fun selectedParticipantIsStoredByIdAndRequiredBeforeAdding() = runTest(dispatcher) {
+    fun localParticipantIsSelectedByIdWithoutAViewerControl() = runTest(dispatcher) {
         val prefs = preferences()
         val model = AppViewModel(FakeRepository(), prefs)
         advanceUntilIdle()
 
-        assertNull(model.session.value.memberId)
-        model.selectMember("member-2")
-
-        assertEquals("member-2", model.session.value.memberId)
-        assertEquals("member-2", prefs.getString("member:group-1", null))
+        assertEquals("member-1", model.session.value.memberId)
+        assertEquals("member-1", prefs.getString("member:group-1", null))
         model.togglePrivacy()
         assertEquals(true, model.session.value.hideAmounts)
     }
@@ -155,8 +152,8 @@ class AppViewModelTest {
         val model = AppViewModel(FakeRepository(), prefs)
         advanceUntilIdle()
 
-        assertNull(model.session.value.memberId)
-        assertEquals(false, prefs.contains("member:group-1"))
+        assertEquals("member-1", model.session.value.memberId)
+        assertEquals("member-1", prefs.getString("member:group-1", null))
     }
 
     @Test
@@ -188,12 +185,24 @@ class AppViewModelTest {
         assertEquals(1, repository.saveCalls)
     }
 
+    @Test
+    fun creatingGroupAddsLocalParticipantAndSelectsNewCard() = runTest(dispatcher) {
+        val repository = FakeRepository()
+        val model = AppViewModel(repository, preferences())
+        advanceUntilIdle()
+        model.createGroup("Trips")
+        advanceUntilIdle()
+
+        assertEquals("new-group", model.session.value.groupId)
+        assertEquals("new-member", model.session.value.memberId)
+        assertEquals("Trips", model.home.value.data?.groupName)
+    }
+
     private class FakeRepository : GroupRepository {
-        override suspend fun createGroup(name: String): Group = error("Group creation is not used in these tests")
+        var groups = mutableListOf(Group("group-1", "Household"))
+        override suspend fun createGroup(name: String): Group = Group("new-group", name).also { groups.add(it) }
 
-        override suspend fun createMember(groupId: String, name: String): Member =
-            error("Member creation is not used in these tests")
-
+        override suspend fun createMember(groupId: String, name: String) = Member("new-member", name)
         var loadCalls = 0
         var saveCalls = 0
         var failLoad = false
@@ -203,20 +212,21 @@ class AppViewModelTest {
 
         override suspend fun loadGroups(): List<Group> {
             if (failGroups) throw IOException("Offline")
-            return listOf(Group("group-1", "Household"))
+            return groups
         }
 
         override suspend fun loadGroupOverview(groupId: String): GroupOverview {
             if (failLoad) throw IOException("Offline")
             loadCalls++
+            val currentMembers = if (groupId == "new-group") listOf(Member("new-member", "Satoshi")) else members
             return GroupOverview(
                 groupId,
-                "Household",
+                groups.first { it.id == groupId }.name,
                 null,
-                members.map { it.name },
+                currentMembers.map { it.name },
                 emptyList(),
                 emptyList(),
-                members,
+                currentMembers,
                 listOf(Category("category-1", "Groceries")),
             )
         }

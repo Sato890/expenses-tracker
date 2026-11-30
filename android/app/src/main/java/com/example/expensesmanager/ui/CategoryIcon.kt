@@ -1,26 +1,49 @@
 package com.example.expensesmanager.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LocalBar
+import androidx.compose.material.icons.outlined.LocalHospital
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import com.example.expensesmanager.R
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.expensesmanager.ui.theme.AppPrimary
 
 @Composable
 internal fun CategoryIcon(category: String, modifier: Modifier = Modifier) {
-    val icon = categoryIconRes(category)
-    if (icon == null) {
-        Text(category.take(1).uppercase(), modifier = modifier, color = AppPrimary, fontWeight = FontWeight.Bold)
-    } else {
-        Icon(painterResource(icon), contentDescription = null, modifier = modifier, tint = AppPrimary)
-    }
+    Icon(categoryIcon(category), contentDescription = null, modifier = modifier, tint = AppPrimary)
 }
 
-internal fun categoryIconRes(category: String): Int? = when (category) {
-    "Groceries" -> R.drawable.ic_category_groceries
-    "Coffee" -> R.drawable.ic_category_coffee
-    else -> null
+@Suppress("CyclomaticComplexMethod")
+internal fun categoryIcon(category: String): ImageVector = when (category) {
+    "Groceries" -> Icons.Outlined.ShoppingCart
+    "Dining Out", "Coffee" -> Icons.Outlined.Restaurant
+    "Bars & Drinks" -> Icons.Outlined.LocalBar
+    "Travel" -> Icons.Outlined.Flight
+    "Transport" -> Icons.Outlined.DirectionsCar
+    "Health" -> Icons.Outlined.LocalHospital
+    "Rent" -> Icons.Outlined.Home
+    "Utilities" -> Icons.Outlined.Bolt
+    "Gaming" -> Icons.Outlined.SportsEsports
+    "Gifts" -> Icons.Outlined.CardGiftcard
+    "Education" -> Icons.Outlined.School
+    "Clothing" -> Icons.Outlined.Checkroom
+    "Sports & Fitness" -> Icons.Outlined.FitnessCenter
+    "Pets" -> Icons.Outlined.Pets
+    "Phone" -> Icons.Outlined.Phone
+    else -> Icons.Outlined.Category
 }

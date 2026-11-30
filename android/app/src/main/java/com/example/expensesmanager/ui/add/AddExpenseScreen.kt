@@ -33,9 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,7 +48,7 @@ import com.example.expensesmanager.data.Member
 import com.example.expensesmanager.ui.CategoryIcon
 import com.example.expensesmanager.ui.SaveStatus
 import com.example.expensesmanager.ui.ScreenHeader
-import com.example.expensesmanager.ui.categoryIconRes
+import com.example.expensesmanager.ui.categoryIcon
 import com.example.expensesmanager.ui.displayDate
 import com.example.expensesmanager.ui.theme.AppMuted
 import com.example.expensesmanager.ui.theme.AppPrimary
@@ -75,7 +75,8 @@ fun AddExpenseScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         ScreenHeader(stringResource(R.string.add_expense), onBack)
@@ -157,7 +158,7 @@ private fun ChoiceField(
             label = label,
             value = value.ifEmpty { placeholder },
             isPlaceholder = value.isEmpty(),
-            iconRes = if (showCategoryIcons) categoryIconRes(value) else null,
+            icon = if (showCategoryIcons && value.isNotEmpty()) categoryIcon(value) else null,
             onClick = { expanded = true },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -206,7 +207,7 @@ private fun FormPickerRow(
     value: String,
     onClick: () -> Unit,
     isPlaceholder: Boolean = false,
-    iconRes: Int? = null,
+    icon: ImageVector? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -220,8 +221,8 @@ private fun FormPickerRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(label, modifier = Modifier.weight(1f), color = AppMuted, fontSize = 14.sp)
-            if (iconRes != null) {
-                Icon(painterResource(iconRes), contentDescription = null, tint = AppPrimary)
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = AppPrimary)
             }
             Text(
                 value,
